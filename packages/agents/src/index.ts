@@ -783,9 +783,11 @@ export class AgentOrchestrator {
     history: HistoricalPostRecord[],
     autoPublish: boolean,
     requestedMode: PublishMode,
-    candidatesEvaluated: number
+    candidatesEvaluated: number,
+    excludeIds: Set<string> = new Set(),
+    attempt: number = 0
   ): Promise<DailyGenerationResult> {
-    const fallback = fallbackProjectEngine.selectFallbackProjectTopic(history);
+    const fallback = fallbackProjectEngine.selectFallbackProjectTopic(history, excludeIds);
     if (!fallback) {
       console.warn(`[Pipeline ID: ${pipelineId}][Fallback] All fallback active project topics are in cooldown or already published. Executing NO_POST_TODAY.`);
       return {
@@ -933,9 +935,11 @@ export class AgentOrchestrator {
     if (!fallbackImageRelevanceRes.data.passed) fallbackRejectionReasons.push(...fallbackImageRelevanceRes.data.rejectionReasons);
     if (!fallbackPostDeduplication.data.passed) fallbackRejectionReasons.push(...fallbackPostDeduplication.data.rejectionReasons);
     if (!fallbackLinkedinAlgorithmRes.data.passed) fallbackRejectionReasons.push(...fallbackLinkedinAlgorithmRes.data.rejectionReasons);
-    const hasCriticalRejection = fallbackRejectionReasons.some((r) =>
-      r.includes("DUPLICATE") || r.includes("REPETITION") || r.includes("COOLDOWN") || r.includes("External Link Hazard") || r.includes("Wall of Text")
-    );
+    const hasCriticalRejection =
+      !fallbackPostDeduplication.data.passed ||
+      fallbackRejectionReasons.some((r) =>
+        /duplicat|repetition|cooldown|threshold_exceeded|external link hazard|wall of text/i.test(r)
+      );
     const fallbackPassed = !hasCriticalRejection && fallbackHumanWriting >= 70 && fallbackTechDepth >= 70;
     const fallbackOverallScore = Math.round(
       (fallbackHumanWriting + fallbackTechDepth + fallbackOriginScore + fallbackVisualNovelty + 100 + fallbackImageRelevanceRes.data.relevanceScore) / 6
@@ -961,6 +965,12 @@ export class AgentOrchestrator {
     };
 
     if (!fallbackPassed) {
+      if (attempt < 2) {
+        console.warn(`[Pipeline ID: ${pipelineId}][Fallback] Candidate "${selectedTopic.title}" failed gates (${fallbackRejectionReasons.join("; ")}). Trying next fallback project...`);
+        const nextExclude = new Set(excludeIds);
+        if (selectedTopic.id) nextExclude.add(selectedTopic.id);
+        return this.executeFallbackProjectPipeline(pipelineId, history, autoPublish, requestedMode, candidatesEvaluated, nextExclude, attempt + 1);
+      }
       console.warn(`[Pipeline ID: ${pipelineId}][Fallback] Quality gates failed for fallback post. Rejection: ${fallbackRejectionReasons.join("; ")}. Executing NO_POST_TODAY.`);
       return {
         status: "NO_POST_TODAY",

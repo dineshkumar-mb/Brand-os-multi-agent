@@ -74,20 +74,56 @@ function saveToDeadLetterQueue(payload: any, errorReason: string) {
 // IDEMPOTENCY CHECK
 // ==========================================
 
-function checkIdempotency(postText: string): { isDuplicate: boolean; hash: string; dateKey: string } {
+function checkIdempotency(postText: string, topicTitle?: string): { isDuplicate: boolean; reason?: string; hash: string; dateKey: string } {
   const dateKey = new Date().toISOString().split("T")[0]; // YYYY-MM-DD
-  const hash = crypto.createHash("sha256").update(postText.trim()).digest("hex").substring(0, 16);
+  const normText = (postText || "").trim();
+  const hash = crypto.createHash("sha256").update(normText).digest("hex").substring(0, 16);
   const cacheDir = path.join(__dirname, ".state");
   const cacheFile = path.join(cacheDir, `published_${dateKey}.json`);
 
   if (fs.existsSync(cacheFile)) {
     try {
       const data = JSON.parse(fs.readFileSync(cacheFile, "utf-8"));
-      if (data.hash === hash || data.publishedToday) {
-        return { isDuplicate: true, hash, dateKey };
+      if ((normText && data.hash === hash) || data.publishedToday) {
+        return { isDuplicate: true, reason: `Published state cache already exists for ${dateKey}`, hash, dateKey };
       }
     } catch {
       // Ignore cache parse errors
+    }
+  }
+
+  // Persistent Git-backed history guard (prevents duplicates across stateless CI runners)
+  const history = postHistoryTracker.getHistory();
+  const publishedTodayRecord = history.find(
+    (h) => h.platform === Platform.LINKEDIN && (h.publishedAt || "").startsWith(dateKey)
+  );
+  if (publishedTodayRecord) {
+    return {
+      isDuplicate: true,
+      reason: `post_history.json already contains a LinkedIn post published on ${dateKey} ("${publishedTodayRecord.title}")`,
+      hash,
+      dateKey,
+    };
+  }
+
+  if (normText.length > 40 || topicTitle) {
+    const normTitle = (topicTitle || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const nowMs = Date.now();
+    const recentDup = history.find((h) => {
+      const ageDays = h.publishedAt ? (nowMs - new Date(h.publishedAt).getTime()) / (1000 * 60 * 60 * 24) : 999;
+      if (ageDays > 14) return false;
+      const pastNormTitle = (h.title || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+      if (normTitle && pastNormTitle === normTitle) return true;
+      if (normText.length > 40 && (h.fullText || "").trim() === normText) return true;
+      return false;
+    });
+    if (recentDup) {
+      return {
+        isDuplicate: true,
+        reason: `Identical post/title already published within 14 days ("${recentDup.title}")`,
+        hash,
+        dateKey,
+      };
     }
   }
 
@@ -174,6 +210,24 @@ async function main() {
     });
   } catch (dbErr: any) {
     console.warn(`[Observability] Failed to create PipelineExecution record: ${dbErr.message}`);
+  }
+
+  // Stage 1b: Pre-Flight Daily Idempotency Guard (skip before calling LLMs if already published today)
+  const isForceRun = process.argv.includes("--force");
+  if (!isDryRun && !isForceRun) {
+    const preCheck = checkIdempotency("");
+    if (preCheck.isDuplicate) {
+      const skipMsg = preCheck.reason || `Post already published today (${preCheck.dateKey}). Skipping duplicate run.`;
+      logStructured("WARN", "idempotency", skipMsg, { pipelineId });
+      writeGitHubStepSummary(`## ⏭️ Pipeline Skipped (Already Published Today)\n\n${skipMsg}`);
+      if (executionRecord) {
+        await prisma.pipelineExecution.update({
+          where: { id: pipelineId },
+          data: { status: "SKIPPED", error: skipMsg }
+        }).catch(() => {});
+      }
+      process.exit(0);
+    }
   }
 
   // Stage 2: Swarm Execution (Agent Generation & Quality Evaluation with Smoke Tests)
@@ -284,9 +338,9 @@ async function main() {
   console.log("----------------------------------------------------------");
 
   // Stage 3: Idempotency Deduplication Check
-  const idempotency = checkIdempotency(swarmResult.linkedInPost.fullText);
-  if (idempotency.isDuplicate) {
-    const skipMsg = `Post already published today (${idempotency.dateKey}) with hash [${idempotency.hash}]. Skipping duplicate publication to protect feed.`;
+  const idempotency = checkIdempotency(swarmResult.linkedInPost.fullText, swarmResult.topic?.title);
+  if (!isDryRun && !isForceRun && idempotency.isDuplicate) {
+    const skipMsg = idempotency.reason || `Post already published today (${idempotency.dateKey}) with hash [${idempotency.hash}]. Skipping duplicate publication to protect feed.`;
     logStructured("WARN", "idempotency", skipMsg, { pipelineId });
 
     writeGitHubStepSummary(

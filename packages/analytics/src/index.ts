@@ -126,15 +126,20 @@ export class PostHistoryTracker {
     try {
       const files = resolvePostHistoryFiles();
       const postMap = new Map<string, HistoricalPostRecord>();
+      const seenTitleDay = new Set<string>();
       for (const file of files) {
         try {
           const raw = fs.readFileSync(file, "utf-8");
           const parsed = JSON.parse(raw);
           if (Array.isArray(parsed)) {
             for (const item of parsed) {
-              if (item && item.id && !postMap.has(item.id)) {
-                postMap.set(item.id, item);
-              }
+              if (!item || !item.id || postMap.has(item.id)) continue;
+              const normTitle = (item.title || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+              const dayKey = (item.publishedAt || "").slice(0, 10);
+              const dedupKey = `${normTitle}_${dayKey}`;
+              if (normTitle && dayKey && seenTitleDay.has(dedupKey)) continue;
+              if (normTitle && dayKey) seenTitleDay.add(dedupKey);
+              postMap.set(item.id, item);
             }
           }
         } catch {}
@@ -185,6 +190,23 @@ export class PostHistoryTracker {
     if (!this.isLoaded) {
       this.loadHistory();
     }
+    const normTitle = record.title.toLowerCase().replace(/[^a-z0-9]/g, "");
+    const normFull = (record.fullText || "").trim();
+    const publishedAt = record.publishedAt || new Date().toISOString();
+    const dayKey = publishedAt.slice(0, 10);
+
+    const existingDup = this.history.some((h) => {
+      if (record.id && h.id === record.id) return true;
+      const hTitle = (h.title || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+      const hDay = (h.publishedAt || "").slice(0, 10);
+      if (normTitle && hTitle === normTitle && hDay === dayKey) return true;
+      if (normFull.length > 40 && (h.fullText || "").trim() === normFull) return true;
+      return false;
+    });
+    if (existingDup) {
+      return;
+    }
+
     const newRecord: HistoricalPostRecord = {
       id: record.id || `post_${Date.now()}`,
       title: record.title,
@@ -195,7 +217,7 @@ export class PostHistoryTracker {
       keywords: record.keywords || ["AI", "Engineering"],
       hook: record.hook || record.title,
       fullText: record.fullText,
-      publishedAt: new Date().toISOString(),
+      publishedAt,
       engagementMetrics: record.engagementMetrics || {
         impressions: Math.floor(180 + Math.random() * 150),
         reactions: Math.floor(20 + Math.random() * 30),

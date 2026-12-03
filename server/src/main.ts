@@ -204,6 +204,13 @@ app.get("/api/v1/schedule/cron-daily", async (_req: Request, res: Response) => {
 //   4. Execute pipeline with full quality gates
 //   5. Send detailed Telegram notification
 app.get("/api/v1/schedule/cron-weekly", async (_req: Request, res: Response) => {
+  if (process.env.ALLOW_SERVERLESS_CRON !== "true") {
+    return res.json({
+      status: "DELEGATED_TO_GITHUB_ACTIONS",
+      message: "Stateless serverless cron is disabled to prevent duplicate posts; daily-automated-post.yml handles scheduled publishing with persistent git history.",
+    });
+  }
+
   const startTime = Date.now();
   const now = new Date();
 

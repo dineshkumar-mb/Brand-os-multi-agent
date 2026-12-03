@@ -213,7 +213,10 @@ export class FallbackProjectEngine {
     },
   ];
 
-  public selectFallbackProjectTopic(history: HistoricalPostRecord[] = []): { topic: Topic; experience: ExperienceLog } | null {
+  public selectFallbackProjectTopic(
+    history: HistoricalPostRecord[] = [],
+    excludeIds: Set<string> = new Set()
+  ): { topic: Topic; experience: ExperienceLog } | null {
     const now = Date.now();
     const candidateStats: Array<{
       candidate: FallbackProjectTopicCandidate;
@@ -223,8 +226,28 @@ export class FallbackProjectEngine {
     }> = [];
 
     for (const candidate of this.fallbackProjects) {
+      if (excludeIds.has(candidate.id)) {
+        continue;
+      }
+
       const normCandTitle = candidate.title.toLowerCase().replace(/[^a-z0-9]/g, "");
       const candKeywords = candidate.keywords.map((k) => k.toLowerCase());
+      const candFw = candidate.framework.toLowerCase();
+
+      // Enforce 5-day framework cooldown aligned with PostHistoryDeduplicationAgent
+      const frameworkInCooldown =
+        candFw &&
+        candFw !== "architecture" &&
+        candFw !== "system design" &&
+        history.some((h) => {
+          const pastFw = (h.framework || h.category || "").trim().toLowerCase();
+          if (!pastFw || !(pastFw === candFw || pastFw.includes(candFw) || candFw.includes(pastFw))) {
+            return false;
+          }
+          const publishedAtMs = h.publishedAt ? new Date(h.publishedAt).getTime() : now - 86400000;
+          const daysAgo = Math.max(0, (now - publishedAtMs) / (1000 * 60 * 60 * 24));
+          return daysAgo < 5.0;
+        });
 
       const matches = history.filter((h) => {
         const hTitle = (h.title || "").toLowerCase();
@@ -272,8 +295,8 @@ export class FallbackProjectEngine {
         lastPublishedDaysAgo = Math.max(0, (now - latestTime) / (1000 * 60 * 60 * 24));
       }
 
-      // 14-day cooldown for repeating any fallback project
-      const inCooldown = occurrences > 0 && lastPublishedDaysAgo < 14.0;
+      // 14-day topic cooldown or 5-day framework cooldown
+      const inCooldown = frameworkInCooldown || (occurrences > 0 && lastPublishedDaysAgo < 14.0);
 
       candidateStats.push({
         candidate,
