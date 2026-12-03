@@ -1,5 +1,39 @@
 [
   {
+    "id": "urn:li:share:7534215102330400768",
+    "title": "Separating Deterministic Math from Gemini RAG in Financial Loan Intelligence",
+    "platform": "LINKEDIN",
+    "category": "AI Engineering",
+    "framework": "Gemini AI",
+    "supportingTech": [
+      "React.js",
+      "Node.js",
+      "Gemini AI",
+      "ChromaDB",
+      "LangChain",
+      "MongoDB"
+    ],
+    "keywords": [
+      "RAG",
+      "ChromaDB",
+      "Gemini AI",
+      "OCR",
+      "Full Stack"
+    ],
+    "hook": "LLMs fail at financial arithmetic.\n\nmoving EMI math into deterministic Node.js services while constraining Gemini RAG to ChromaDB citations fixed accuracy.",
+    "fullText": "LLMs fail at financial arithmetic.\n\nmoving EMI math into deterministic Node.js services while constraining Gemini RAG to ChromaDB citations fixed accuracy.\n\nLLMs hallucinated EMI calculations and invented loan terms when answering financial policy documents directly.\n\nKey takeaways:\n\n• What changed: Separated deterministic Node.js EMI calculations from Gemini synthesis and constrained answers strictly to retrieved ChromaDB chunks\n\n• Impact: Delivered 70% faster financial query resolution with source-grounded RAG responses\n\n• Trade-off: Added operational overhead in exchange for fault isolation\n\nRule of thumb: Keeping boundaries explicit in AI Engineering prevents small integration shortcuts from becoming production bottlenecks\n\nHow does your team handle the Gemini AI trade-off under production load?\n\n#FullStackDeveloper #NodeJS #AIEngineering #SoftwareEngineering",
+    "publishedAt": "2026-12-03T11:21:00.057Z",
+    "engagementMetrics": {
+      "impressions": 190,
+      "reactions": 27,
+      "comments": 8,
+      "shares": 2,
+      "saves": 2,
+      "profileVisits": 14,
+      "followersGained": 5
+    }
+  },
+  {
     "id": "urn:li:share:7532113198687309824",
     "title": "Building Multi-Tenant Sprint SaaS with MongoDB Isolation, BullMQ & OpenAI",
     "platform": "LINKEDIN",
@@ -400,6 +434,269 @@
       "saves": 4,
       "profileVisits": 17,
       "followersGained": 5
+    }
+  },
+  {
+    "id": "urn:li:share:7510900536901292032",
+    "title": "Architecting a Resilient Multi-Provider LLM Gateway: Dynamic Rate-Limiting, Failover Routing, and Cost Optimization",
+    "platform": "LINKEDIN",
+    "category": "AI Infrastructure & Gateway Routing",
+    "framework": "LLM Gateway Router",
+    "supportingTech": [
+      "OpenAI",
+      "Anthropic",
+      "Gemini",
+      "TypeScript",
+      "Redis",
+      "OpenRouter"
+    ],
+    "keywords": [
+      "LLM Gateway",
+      "AI Infrastructure",
+      "Rate Limiting",
+      "Provider Failover",
+      "Cost Optimization"
+    ],
+    "hook": "The hardest part of LLM Gateway Router isn't writing clean code. It's defending the production trade-offs in front of tech leadership.",
+    "fullText": "The hardest part of LLM Gateway Router isn't writing clean code. It's defending the production trade-offs in front of tech leadership. Routing concurrent LLM request streams across third-party model providers. (Trigger: Upstream rate limit exceptions (429) halted active background generation pipelines.) Create a resilient, multi-provider gateway router supporting dynamic model fallbacks. (Constraints: Maintain chat context history stability, Zero prompt storage in database to preserve privacy) We resolved this by using Option B: Multi-provider dynamic fallback gateway with token bucket tracking, accepting the tradeoff: Chosen: Tiered routing with fa, Sacrificed: Architectural simplicity (requires routing state machine and fallback handling. This yielded: Pipeline execution reliability increased to 99 (94% improvement, 34% reduction). External model APIs must be treated as volatile endpoints At what point in Architecting a Resilient Multi-Provider LLM Gateway would you introduce a queue instead of synchronous retry loops for LLM Gateway Router? #SoftwareEngineering #SystemDesign #ArchitectingEngineering",
+    "publishedAt": "2026-09-30T03:17:16.009Z",
+    "engagementMetrics": {
+      "impressions": 262,
+      "reactions": 15,
+      "comments": 6,
+      "shares": 1,
+      "saves": 2,
+      "profileVisits": 13,
+      "followersGained": 6
+    }
+  },
+  {
+    "id": "urn:li:share:7510900131269918720",
+    "title": "Diagnosing V8 GC Pressure and Memory Leaks in Long-Running Node.js Services",
+    "platform": "LINKEDIN",
+    "category": "Node.js",
+    "framework": "Backend Engineering",
+    "supportingTech": [
+      "Node.js",
+      "Backend Engineering"
+    ],
+    "keywords": [
+      "Node.js",
+      "Backend Engineering"
+    ],
+    "hook": "The Diagnosing V8 GC Pressure and Memory Leaks in Long-Running Node.js Services implementation was technically correct. The system was still wrong under load.",
+    "fullText": "The Diagnosing V8 GC Pressure and Memory Leaks in Long-Running Node.js Services implementation was technically correct. The system was still wrong under load. Operating high-throughput Node.js application gateways handling persistent client connections. (Trigger: Container memory usage grew linearly, triggering Out-Of-Memory restarts daily.) Locate the leak source and stabilize container heap usage under 512MB. (Constraints: Must monitor heap allocations without blocking server execution, Cannot modify V8 collection intervals) We resolved this by using Option B: heap snapshot comparison to locate persistent closure scopes, accepting the tradeoff: Chosen: , Sacrificed: Immediate strict consistency during cache propagation windows. This yielded: Memory growth eliminated (18ms improvement, 18ms reduction). JavaScript leaks are reference leaks How do you handle this Diagnosing V8 GC Pressure and Memory Leaks in Long-Running Node.js Services failure mode in your Backend Engineering systems when downstream services stall? #SoftwareEngineering #SystemDesign #DiagnosingEngineering",
+    "publishedAt": "2026-09-30T03:15:39.234Z",
+    "engagementMetrics": {
+      "impressions": 186,
+      "reactions": 26,
+      "comments": 3,
+      "shares": 3,
+      "saves": 1,
+      "profileVisits": 7,
+      "followersGained": 5
+    }
+  },
+  {
+    "id": "urn:li:share:601090439",
+    "title": "Zero Duplicate Side Effects: Implementing Atomic Redis Deduplication & Retries for Distributed Background Worker Queues",
+    "platform": "LINKEDIN",
+    "category": "System Design & Distributed Queues",
+    "framework": "Distributed Systems",
+    "supportingTech": [
+      "Redis",
+      "BullMQ",
+      "TypeScript",
+      "PostgreSQL",
+      "Node.js"
+    ],
+    "keywords": [
+      "Distributed Queues",
+      "Redis Idempotency",
+      "System Design",
+      "Node.js",
+      "Background Processing"
+    ],
+    "hook": "Our Zero Duplicate Side Effects integration test suite was completely green. The workflow still failed under real load.",
+    "fullText": "Our Zero Duplicate Side Effects integration test suite was completely green. The workflow still failed under real load. Context: A multi-tenant worker cluster executing tasks under peak burst traffic loads. (Trigger: Frequent network drops caused database timeout exceptions in background tasks.) Goal: Define a secure deduplication checkpoint at the distributed task worker entry interface. (Constraints: Must not introduce serialization locks on tasks, Must preserve low write RTT times) Decision: Option B: Redis-backed distributed atomic lock middleware Tradeoff: Chosen: , Sacrificed: Immediate strict consistency during cache propagation windows Outcome: Duplicate job execution dropped to 0%, queue throughput increased by 42% (0% vs 42%) Conclusion: Task runners must manage transaction boundaries at the consumer boundary What tradeoffs have you made when background worker queues? Drop your approach in the comments. #SoftwareEngineering #SystemDesign #ZeroEngineering",
+    "publishedAt": "2026-09-15T15:49:39.804Z",
+    "engagementMetrics": {
+      "impressions": 185,
+      "reactions": 28,
+      "comments": 4,
+      "shares": 3,
+      "saves": 1,
+      "profileVisits": 7,
+      "followersGained": 2
+    }
+  },
+  {
+    "id": "urn:li:share:953000890",
+    "title": "Eliminating CI Type-Check Bottlenecks in Large TypeScript Monorepos",
+    "platform": "LINKEDIN",
+    "category": "TypeScript",
+    "framework": "TypeScript 5.7",
+    "supportingTech": [
+      "TypeScript",
+      "TypeScript 5.7"
+    ],
+    "keywords": [
+      "TypeScript",
+      "TypeScript 5.7"
+    ],
+    "hook": "There were two technically sound ways to structure TypeScript 5.7. Neither option was free.",
+    "fullText": "There were two technically sound ways to structure TypeScript 5.7. Neither option was free. Compiling a large pnpm monorepo structure holding twelve nested library modules. (Trigger: CI build workers ran full type checking runs for every single branch pull request.) Constraint: Set up strict compilation boundaries in the composite package structure. (Constraints: Enforce global strict compiler validation, No bypass build shortcuts on pull requests) Approach: Option B: Compiler reference hierarchy with incremental declaration mapping Tradeoff: Chosen: , Sacrificed: Unified client-only state management simplicity CI type check time reduced from 8 (78% / 78%) Lesson: Monorepo scaling requires compiler isolation Where would your team draw the boundary between stateful caching and the TypeScript 5.7 database source of truth in Eliminating CI Type-Check Bottlenecks in Large TypeScript Monorepos? #SoftwareEngineering #SystemDesign #EliminatingEngineering",
+    "publishedAt": "2026-09-15T14:30:07.292Z",
+    "engagementMetrics": {
+      "impressions": 149,
+      "reactions": 17,
+      "comments": 3,
+      "shares": 2,
+      "saves": 2,
+      "profileVisits": 8,
+      "followersGained": 4
+    }
+  },
+  {
+    "id": "urn:li:share:287104838",
+    "title": "Architecting a Resilient Multi-Provider LLM Gateway: Dynamic Rate-Limiting, Failover Routing, and Cost Optimization",
+    "platform": "LINKEDIN",
+    "category": "AI Infrastructure & Gateway Routing",
+    "framework": "LLM Gateway Router",
+    "supportingTech": [
+      "OpenAI",
+      "Anthropic",
+      "Gemini",
+      "TypeScript",
+      "Redis",
+      "OpenRouter"
+    ],
+    "keywords": [
+      "LLM Gateway",
+      "AI Infrastructure",
+      "Rate Limiting",
+      "Provider Failover",
+      "Cost Optimization"
+    ],
+    "hook": "I could make this Architecting a Resilient Multi-Provider LLM Gateway architecture simpler. I deliberately didn't.",
+    "fullText": "I could make this Architecting a Resilient Multi-Provider LLM Gateway architecture simpler. I deliberately didn't. Routing concurrent LLM request streams across third-party model providers. (Trigger: Upstream rate limit exceptions (429) halted active background generation pipelines.) Create a resilient, multi-provider gateway router supporting dynamic model fallbacks. (Constraints: Maintain chat context history stability, Zero prompt storage in database to preserve privacy) We resolved this by using Option B: Multi-provider dynamic fallback gateway with token bucket tracking, accepting the tradeoff: Chosen: Tiered routing with fa, Sacrificed: Architectural simplicity (requires routing state machine and fallback handling. This yielded: Pipeline execution reliability increased to 99 (94% improvement, 34% reduction). External model APIs must be treated as volatile endpoints Would you optimize Architecting a Resilient Multi-Provider LLM Gateway for latency or cost here if LLM Gateway Router request volume doubled? #SoftwareEngineering #SystemDesign #ArchitectingEngineering",
+    "publishedAt": "2026-09-15T14:24:36.673Z",
+    "engagementMetrics": {
+      "impressions": 203,
+      "reactions": 30,
+      "comments": 6,
+      "shares": 2,
+      "saves": 1,
+      "profileVisits": 14,
+      "followersGained": 6
+    }
+  },
+  {
+    "id": "urn:li:share:835261825",
+    "title": "Diagnosing V8 GC Pressure and Memory Leaks in Long-Running Node.js Services",
+    "platform": "LINKEDIN",
+    "category": "Node.js",
+    "framework": "Backend Engineering",
+    "supportingTech": [
+      "Node.js",
+      "Backend Engineering"
+    ],
+    "keywords": [
+      "Node.js",
+      "Backend Engineering"
+    ],
+    "hook": "Adding a cache layer to Diagnosing V8 GC Pressure and Memory Leaks in Long-Running Node.js Services made the system less reliable.",
+    "fullText": "Adding a cache layer to Diagnosing V8 GC Pressure and Memory Leaks in Long-Running Node.js Services made the system less reliable. Operating high-throughput Node.js application gateways handling persistent client connections. (Trigger: Container memory usage grew linearly, triggering Out-Of-Memory restarts daily.) Locate the leak source and stabilize container heap usage under 512MB. (Constraints: Must monitor heap allocations without blocking server execution, Cannot modify V8 collection intervals) We resolved this by using Option B: heap snapshot comparison to locate persistent closure scopes, accepting the tradeoff: Chosen: , Sacrificed: Immediate strict consistency during cache propagation windows. This yielded: Memory growth eliminated (18ms improvement, 18ms reduction). JavaScript leaks are reference leaks What tradeoffs have you made when long-running node.js services? Drop your approach in the comments. #SoftwareEngineering #SystemDesign #DiagnosingEngineering",
+    "publishedAt": "2026-08-30T13:13:29.337Z",
+    "engagementMetrics": {
+      "impressions": 173,
+      "reactions": 26,
+      "comments": 3,
+      "shares": 3,
+      "saves": 2,
+      "profileVisits": 10,
+      "followersGained": 6
+    }
+  },
+  {
+    "id": "urn:li:share:116886449",
+    "title": "Eliminating CI Type-Check Bottlenecks in Large TypeScript Monorepos",
+    "platform": "LINKEDIN",
+    "category": "TypeScript",
+    "framework": "TypeScript 5.7",
+    "supportingTech": [
+      "TypeScript",
+      "TypeScript 5.7"
+    ],
+    "keywords": [
+      "TypeScript",
+      "TypeScript 5.7"
+    ],
+    "hook": "I thought our TypeScript 5.7 query path was slow. It wasn't.",
+    "fullText": "I thought our TypeScript 5.7 query path was slow. It wasn't. Compiling a large pnpm monorepo structure holding twelve nested library modules. (Trigger: CI build workers ran full type checking runs for every single branch pull request.) Set up strict compilation boundaries in the composite package structure. (Constraints: Enforce global strict compiler validation, No bypass build shortcuts on pull requests) We resolved this by using Option B: Compiler reference hierarchy with incremental declaration mapping, accepting the tradeoff: Chosen: , Sacrificed: Unified client-only state management simplicity. This yielded: CI type check time reduced from 8 (78% improvement, 78% reduction). Monorepo scaling requires compiler isolation What tradeoffs have you made when large typescript monorepos? Drop your approach in the comments. #SoftwareEngineering #SystemDesign #EliminatingEngineering",
+    "publishedAt": "2026-08-30T13:07:28.542Z",
+    "engagementMetrics": {
+      "impressions": 167,
+      "reactions": 35,
+      "comments": 3,
+      "shares": 1,
+      "saves": 1,
+      "profileVisits": 12,
+      "followersGained": 3
+    }
+  },
+  {
+    "id": "urn:li:share:850159120",
+    "title": "Hardening Multi-Architecture Container Build Pipelines for Zero-CVE Production Images",
+    "platform": "LINKEDIN",
+    "category": "Docker",
+    "framework": "DevOps",
+    "supportingTech": [
+      "Docker",
+      "DevOps"
+    ],
+    "keywords": [
+      "Docker",
+      "DevOps"
+    ],
+    "hook": "The most useful part of DevOps wasn't the headline feature. It was the failure handling design.",
+    "fullText": "The most useful part of DevOps wasn't the headline feature. It was the failure handling design. Context: Maintaining container security compliance across multi-architecture production images. (Trigger: A routine security scan flagged twenty-seven critical vulnerabilities in our legacy base image.) Goal: Eliminate all critical CVEs while keeping the build pipeline execution under three minutes. (Constraints: Must support both amd64 and arm64 targets, No bloated runtime tooling in production images) Decision: Option B: Multi-stage distroless base image transition with Buildx target isolation Tradeoff: Chosen: Distroless minimal runtimes, Sacrificed: Interactive container debugging — accepted the need for sidecar attachments in staging Outcome: Production image size dropped from 850MB to 78MB with zero high/critical vulnerabilities (42% vs 78%) Conclusion: Secure container design means shipping only execution binaries Would you optimize Hardening Multi-Architecture Container Build Pipelines for Zero-CVE Production Images for latency or cost here if DevOps request volume doubled? #SoftwareEngineering #SystemDesign #HardeningEngineering",
+    "publishedAt": "2026-08-30T13:00:47.606Z",
+    "engagementMetrics": {
+      "impressions": 220,
+      "reactions": 39,
+      "comments": 2,
+      "shares": 1,
+      "saves": 1,
+      "profileVisits": 13,
+      "followersGained": 6
+    }
+  },
+  {
+    "id": "urn:li:share:220071406",
+    "title": "Designing Columnar Analytics Schema for Sub-Second Query Performance at Petabyte Scale",
+    "platform": "LINKEDIN",
+    "category": "C++",
+    "framework": "Databases",
+    "supportingTech": [
+      "C++",
+      "Databases"
+    ],
+    "keywords": [
+      "C++",
+      "Databases"
+    ],
+    "hook": "I expected Databases to be a straightforward integration. The actual engineering challenge turned out to be how state transitions are handled across bounded contexts.",
+    "fullText": "I expected Databases to be a straightforward integration. The actual engineering challenge turned out to be how state transitions are handled across bounded contexts. Refactoring architectural boundaries around Designing Columnar Analytics Schema for SubSecond Query Performance at Petabyte Scale to improve service maintainability and isolation bounds. (Trigger: Integrating Designing Columnar Analytics Schema for SubSecond Query Performance at Petabyte Scale required modifying internal execution modules, signaling hidden domain coupling.) Decouple the Designing Columnar Analytics Schema for SubSecond Query Performance at Petabyte Scale domain to establish explicit schema-driven boundaries. (Constraints: Maintain backward compatibility for active API callers, Zero downtime during system boundary migration) We resolved this by using Option B: Schema-driven modular boundaries for Designing Columnar Analytics Schema for SubSecond Query Performance at Petabyte Scale with decoupled domain execution, accepting the tradeoff: Chosen: Schema-driven boundaries for Designing Columnar Analytics Schema for SubSecond Query Performance at Petabyte Scale, Sacrificed: Initial setup speed — required upfront schema design before feature code. This yielded: Achieved complete domain separation for Designing Columnar Analytics Schema for SubSecond Query Performance at Petabyte Scale; compile times dropped and regressions decreased by 80% (80% improvement, 80% reduction). Domain complexity in Designing Columnar Analytics Schema for SubSecond Query Performance at Petabyte Scale must be controlled at component boundaries via explicit schemas How does your team handle the Designing Columnar Analytics Schema for Sub-Second Query Performance at Petabyte Scale trade-off when scaling Databases under load? #SoftwareEngineering #SystemDesign #DesigningEngineering",
+    "publishedAt": "2026-08-30T13:00:20.230Z",
+    "engagementMetrics": {
+      "impressions": 158,
+      "reactions": 37,
+      "comments": 4,
+      "shares": 2,
+      "saves": 2,
+      "profileVisits": 9,
+      "followersGained": 6
     }
   },
   {

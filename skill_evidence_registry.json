@@ -23,9 +23,10 @@
       "React re-render optimization",
       "Modular UI architecture"
     ],
-    "lastDemonstratedDate": "2026-11-27T16:08:48.480Z",
+    "lastDemonstratedDate": "2026-12-03T11:21:00.059Z",
     "postIds": [
-      "urn:li:share:7532113198687309824"
+      "urn:li:share:7532113198687309824",
+      "urn:li:share:7534215102330400768"
     ]
   },
   {
@@ -52,9 +53,10 @@
       "Webhook idempotency",
       "API proxy security"
     ],
-    "lastDemonstratedDate": "2026-11-27T16:08:48.483Z",
+    "lastDemonstratedDate": "2026-12-03T11:21:00.060Z",
     "postIds": [
-      "urn:li:share:7532113198687309824"
+      "urn:li:share:7532113198687309824",
+      "urn:li:share:7534215102330400768"
     ]
   },
   {
@@ -81,9 +83,10 @@
       "LLM failover routing",
       "Prompt drift mitigation"
     ],
-    "lastDemonstratedDate": "2026-11-27T16:08:48.482Z",
+    "lastDemonstratedDate": "2026-12-03T11:21:00.061Z",
     "postIds": [
-      "urn:li:share:7532113198687309824"
+      "urn:li:share:7532113198687309824",
+      "urn:li:share:7534215102330400768"
     ]
   },
   {
@@ -166,9 +169,10 @@
       "Browser-native APIs vs cloud APIs",
       "GitHub Actions automation"
     ],
-    "lastDemonstratedDate": "2026-11-27T16:08:48.484Z",
+    "lastDemonstratedDate": "2026-12-03T11:21:00.061Z",
     "postIds": [
-      "urn:li:share:7532113198687309824"
+      "urn:li:share:7532113198687309824",
+      "urn:li:share:7534215102330400768"
     ]
   },
   {
@@ -195,9 +199,10 @@
       "Multi-tenant data isolation",
       "Payment webhook security"
     ],
-    "lastDemonstratedDate": "2026-11-27T16:08:48.483Z",
+    "lastDemonstratedDate": "2026-12-03T11:21:00.060Z",
     "postIds": [
-      "urn:li:share:7532113198687309824"
+      "urn:li:share:7532113198687309824",
+      "urn:li:share:7534215102330400768"
     ]
   },
   {
@@ -224,9 +229,10 @@
       "TypeScript component props",
       "Tailwind design systems"
     ],
-    "lastDemonstratedDate": "2026-11-27T16:08:48.480Z",
+    "lastDemonstratedDate": "2026-12-03T11:21:00.059Z",
     "postIds": [
-      "urn:li:share:7532113198687309824"
+      "urn:li:share:7532113198687309824",
+      "urn:li:share:7534215102330400768"
     ]
   },
   {
@@ -253,9 +259,10 @@
       "Preventing LLM math hallucinations",
       "MCP tool schemas"
     ],
-    "lastDemonstratedDate": "2026-11-27T16:08:48.482Z",
+    "lastDemonstratedDate": "2026-12-03T11:21:00.061Z",
     "postIds": [
-      "urn:li:share:7532113198687309824"
+      "urn:li:share:7532113198687309824",
+      "urn:li:share:7534215102330400768"
     ]
   }
 ]

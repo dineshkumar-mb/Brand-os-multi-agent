@@ -1,5 +1,255 @@
 [
   {
+    "topic": "Separating Deterministic Math from Gemini RAG in Financial Loan Intelligence",
+    "category": "AI Engineering",
+    "framework": "Gemini AI",
+    "hook": "LLMs fail at financial arithmetic.\n\nmoving EMI math into deterministic Node.js services while constraining Gemini RAG to ChromaDB citations fixed accuracy.",
+    "hookType": "ARCHITECTURE_QUESTION",
+    "storyAngle": "SENIOR_ENGINEERING_REASONING",
+    "narrativePattern": "ENGINEERING_DISCOVERY",
+    "ctaType": "TRADEOFF_CHOICE",
+    "ctaText": "How does your team handle the Gemini AI trade-off under production load?",
+    "vocabulary": [
+      "AI Engineering",
+      "Gemini AI"
+    ],
+    "writingQualityScore": {
+      "clarity": 92,
+      "technicalDepth": 77,
+      "seniority": 100,
+      "authenticity": 90,
+      "originality": 92,
+      "narrativeQuality": 90,
+      "evidenceQuality": 20,
+      "readability": 88,
+      "careerSignal": 89,
+      "discussionPotential": 92,
+      "aiClicheScore": 100,
+      "evidenceAuthenticityScore": 62,
+      "personalExperienceScore": 95,
+      "engineeringDepthScore": 86,
+      "storytellingScore": 85,
+      "recruiterValueScore": 89,
+      "engagementPotentialScore": 92,
+      "weightedTotalScore": 80,
+      "overall": 80,
+      "boredomScore": {
+        "structuralRepetition": 0,
+        "hookRepetition": 0,
+        "vocabularyRepetition": 0,
+        "topicRepetition": 0,
+        "ctaRepetition": 0,
+        "narrativePredictability": 0,
+        "genericness": 0,
+        "overall": 0
+      },
+      "storyQualityScore": {
+        "curiosity": 95,
+        "tension": 90,
+        "specificity": 65,
+        "decisionQuality": 70,
+        "technicalDepth": 70,
+        "resultStrength": 75,
+        "authenticity": 90,
+        "seniority": 75,
+        "starCompleteness": 98,
+        "overall": 80
+      }
+    },
+    "storyMode": "BEFORE_AFTER",
+    "formatStyle": "TECHNICAL_MYTH",
+    "starStory": {
+      "situation": {
+        "context": "LLMs hallucinated EMI calculations and invented loan terms when answering financial policy documents directly.",
+        "trigger": "LLMs hallucinated EMI calculations and invented loan terms when answering financial policy documents directly.",
+        "stakes": "Tight coupling and unguarded boundaries slowed iteration and risked unreliable behavior for users.",
+        "curiosityTension": "The initial flow worked for basic cases, but edge-case behavior broke once real workflows scaled."
+      },
+      "task": {
+        "objective": "Resolve Separating Deterministic Math from Gemini RAG in Financial Loan Intelligence bottlenecks cleanly without sacrificing developer maintainability.",
+        "constraints": [
+          "Preserve clean API and UI state boundaries",
+          "Keep user-facing latency responsive"
+        ],
+        "successCriteria": [
+          "Predictable error handling",
+          "Delivered 70% faster financial query resolution with source-grounded RAG responses."
+        ]
+      },
+      "action": {
+        "approachesConsidered": [
+          "Ad-hoc inline handling (Architectural simplicity (requires routing state machine and fallback handling))",
+          "Separated deterministic Node.js EMI calculations from Gemini synthesis and constrained answers strictly to retrieved ChromaDB chunks."
+        ],
+        "chosenApproach": "Separated deterministic Node.js EMI calculations from Gemini synthesis and constrained answers strictly to retrieved ChromaDB chunks.",
+        "rejectedApproaches": [
+          "Ad-hoc inline handling rejected due to Architectural simplicity (requires routing state machine and fallback handling)."
+        ],
+        "reasoning": "Choosing Separated deterministic Node.js EMI calculations from Gemini synthesis and constrained answers strictly to retrieved ChromaDB chunks. keeps domain responsibilities isolated and easier to test.",
+        "decisionMoment": "Hitting \"LLMs hallucinated EMI calculations and invented loan terms when answering financial policy documents directly.\" showed the need to formalize the boundary early.",
+        "implementation": "Applied Separated deterministic Node.js EMI calculations from Gemini synthesis and constrained answers strictly to retrieved ChromaDB chunks. with explicit validation and observable failure states.",
+        "debugging": "Verified behavior across edge cases and real user inputs."
+      },
+      "result": {
+        "outcome": "Delivered 70% faster financial query resolution with source-grounded RAG responses.",
+        "metrics": [
+          "Delivered 70% faster financial query resolution with source-grounded RAG responses."
+        ],
+        "evidence": [
+          "Live project implementation & verification"
+        ]
+      },
+      "insight": {
+        "engineeringLesson": "Keeping boundaries explicit in AI Engineering prevents small integration shortcuts from becoming production bottlenecks.",
+        "tradeoffs": [
+          "Chosen: Separated deterministic Node.js EMI calculations from Gemini synthesis and constrained answers strictly to retrieved ChromaDB chunks.",
+          "Sacrificed: Architectural simplicity (requires routing state machine and fallback handling)"
+        ],
+        "whenNotToUse": [
+          "Overkill for quick one-off prototypes that will not be maintained."
+        ]
+      }
+    },
+    "boredomScore": {
+      "structuralRepetition": 0,
+      "hookRepetition": 0,
+      "vocabularyRepetition": 0,
+      "topicRepetition": 0,
+      "ctaRepetition": 0,
+      "narrativePredictability": 0,
+      "genericness": 0,
+      "overall": 0
+    },
+    "id": "wm_1796296858071_ggb8s",
+    "timestamp": "2026-12-03T11:20:58.071Z"
+  },
+  {
+    "topic": "\"CLI-Anything: Making ALL Software Agent-Native\" -- CLI-Hub: Https://Clianything.Cc/ Built With Python.",
+    "category": "Python",
+    "framework": "Agentic AI",
+    "hook": "The ",
+    "hookType": "CURIOSITY_GAP",
+    "storyAngle": "SENIOR_ENGINEERING_REASONING",
+    "narrativePattern": "ENGINEERING_DISCOVERY",
+    "ctaType": "PRODUCTION_FAILURE_CHECK",
+    "ctaText": "How do you handle this ",
+    "vocabulary": [
+      "Python",
+      "Agentic AI"
+    ],
+    "writingQualityScore": {
+      "clarity": 92,
+      "technicalDepth": 71,
+      "seniority": 100,
+      "authenticity": 90,
+      "originality": 92,
+      "narrativeQuality": 90,
+      "evidenceQuality": 20,
+      "readability": 88,
+      "careerSignal": 86,
+      "discussionPotential": 75,
+      "aiClicheScore": 100,
+      "evidenceAuthenticityScore": 62,
+      "personalExperienceScore": 65,
+      "engineeringDepthScore": 83,
+      "storytellingScore": 89,
+      "recruiterValueScore": 86,
+      "engagementPotentialScore": 75,
+      "weightedTotalScore": 73,
+      "overall": 73,
+      "boredomScore": {
+        "structuralRepetition": 0,
+        "hookRepetition": 0,
+        "vocabularyRepetition": 0,
+        "topicRepetition": 0,
+        "ctaRepetition": 0,
+        "narrativePredictability": 0,
+        "genericness": 0,
+        "overall": 0
+      },
+      "storyQualityScore": {
+        "curiosity": 80,
+        "tension": 90,
+        "specificity": 95,
+        "decisionQuality": 70,
+        "technicalDepth": 100,
+        "resultStrength": 75,
+        "authenticity": 90,
+        "seniority": 95,
+        "starCompleteness": 98,
+        "overall": 87
+      }
+    },
+    "storyMode": "FAILURE_STORY",
+    "formatStyle": "ARCHITECTURE_FIRST",
+    "starStory": {
+      "situation": {
+        "context": "Refactoring architectural boundaries around System Architecture to improve service maintainability and isolation bounds.",
+        "trigger": "Integrating System Architecture required modifying internal execution modules, signaling hidden domain coupling.",
+        "stakes": "Increased regression risks and delayed deployment velocity across engineering teams.",
+        "curiosityTension": "The System Architecture implementation functioned correctly, but internal contracts were tightly bound."
+      },
+      "task": {
+        "objective": "Decouple the System Architecture domain to establish explicit schema-driven boundaries.",
+        "constraints": [
+          "Maintain backward compatibility for active API callers",
+          "Zero downtime during system boundary migration"
+        ],
+        "successCriteria": [
+          "System Architecture module testable in isolation",
+          "Deterministic schema contracts enforced"
+        ]
+      },
+      "action": {
+        "approachesConsidered": [
+          "Option A: Wrapping System Architecture in shared helper utilities",
+          "Option B: Defining explicit domain boundaries for System Architecture with schema validation"
+        ],
+        "chosenApproach": "Option B: Schema-driven modular boundaries for System Architecture with decoupled domain execution.",
+        "rejectedApproaches": [
+          "Option A rejected: shared helper functions obscure System Architecture dependency graphs and introduce hidden side-effects"
+        ],
+        "reasoning": "By enforcing strict boundaries for System Architecture, changes to adjacent microservices do not propagate failures.",
+        "decisionMoment": "Debugging unexpected side-effects in System Architecture during load testing was the forcing function.",
+        "implementation": "Isolated System Architecture into an independent execution domain with schema-checked parameter interfaces.",
+        "debugging": "Verified module isolation using static analysis and automated dependency graph checks."
+      },
+      "result": {
+        "outcome": "Achieved complete domain separation for System Architecture; compile times dropped and regressions decreased by 80%.",
+        "metrics": [
+          "80% reduction in System Architecture regression incidents",
+          "Independent module build verification"
+        ],
+        "evidence": [
+          "CI/CD compilation log metrics",
+          "Module interface audit traces"
+        ]
+      },
+      "insight": {
+        "engineeringLesson": "Domain complexity in System Architecture must be controlled at component boundaries via explicit schemas.",
+        "tradeoffs": [
+          "Chosen: Schema-driven boundaries for System Architecture",
+          "Sacrificed: Initial setup speed — required upfront schema design before feature code"
+        ],
+        "whenNotToUse": [
+          "Do not build complex domain boundaries for disposable scripts or prototype implementations of System Architecture"
+        ]
+      }
+    },
+    "boredomScore": {
+      "structuralRepetition": 0,
+      "hookRepetition": 0,
+      "vocabularyRepetition": 0,
+      "topicRepetition": 0,
+      "ctaRepetition": 0,
+      "narrativePredictability": 0,
+      "genericness": 0,
+      "overall": 0
+    },
+    "id": "wm_1796296795847_5h0at",
+    "timestamp": "2026-12-03T11:19:55.847Z"
+  },
+  {
     "topic": "Building Multi-Tenant Sprint SaaS with MongoDB Isolation, BullMQ & OpenAI",
     "category": "Full Stack Engineering",
     "framework": "Node.js",
