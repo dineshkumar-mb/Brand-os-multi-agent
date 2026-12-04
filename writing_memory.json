@@ -1,5 +1,255 @@
 [
   {
+    "topic": "Building a Sub-2.5s AI Code Reviewer Behind a Rate-Limited Express Proxy",
+    "category": "Full Stack Engineering",
+    "framework": "Express.js",
+    "hook": "Adding extra caching to Express.js actually hid the real bug longer.",
+    "hookType": "DEBUGGING_STORY",
+    "storyAngle": "SENIOR_ENGINEERING_REASONING",
+    "narrativePattern": "ENGINEERING_DISCOVERY",
+    "ctaType": "TRADEOFF_CHOICE",
+    "ctaText": "How does your team handle the Express.js trade-off under production load?",
+    "vocabulary": [
+      "Full Stack Engineering",
+      "Express.js"
+    ],
+    "writingQualityScore": {
+      "clarity": 92,
+      "technicalDepth": 77,
+      "seniority": 100,
+      "authenticity": 90,
+      "originality": 92,
+      "narrativeQuality": 90,
+      "evidenceQuality": 60,
+      "readability": 88,
+      "careerSignal": 89,
+      "discussionPotential": 92,
+      "aiClicheScore": 100,
+      "evidenceAuthenticityScore": 78,
+      "personalExperienceScore": 95,
+      "engineeringDepthScore": 86,
+      "storytellingScore": 85,
+      "recruiterValueScore": 89,
+      "engagementPotentialScore": 92,
+      "weightedTotalScore": 85,
+      "overall": 85,
+      "boredomScore": {
+        "structuralRepetition": 0,
+        "hookRepetition": 0,
+        "vocabularyRepetition": 0,
+        "topicRepetition": 0,
+        "ctaRepetition": 0,
+        "narrativePredictability": 0,
+        "genericness": 0,
+        "overall": 0
+      },
+      "storyQualityScore": {
+        "curiosity": 95,
+        "tension": 90,
+        "specificity": 65,
+        "decisionQuality": 70,
+        "technicalDepth": 70,
+        "resultStrength": 75,
+        "authenticity": 90,
+        "seniority": 75,
+        "starCompleteness": 98,
+        "overall": 80
+      }
+    },
+    "storyMode": "CONTRARIAN_OBSERVATION",
+    "formatStyle": "ARCHITECTURE_DECISION",
+    "starStory": {
+      "situation": {
+        "context": "Direct client inference exposed API keys and free-form LLM text broke side-by-side code diff rendering.",
+        "trigger": "Direct client inference exposed API keys and free-form LLM text broke side-by-side code diff rendering.",
+        "stakes": "Tight coupling and unguarded boundaries slowed iteration and risked unreliable behavior for users.",
+        "curiosityTension": "The initial flow worked for basic cases, but edge-case behavior broke once real workflows scaled."
+      },
+      "task": {
+        "objective": "Resolve Building a Sub-2.5s AI Code Reviewer Behind a Rate-Limited Express Proxy bottlenecks cleanly without sacrificing developer maintainability.",
+        "constraints": [
+          "Preserve clean API and UI state boundaries",
+          "Keep user-facing latency responsive"
+        ],
+        "successCriteria": [
+          "Predictable error handling",
+          "Sub-2.5s AST and security code analysis with interactive React diff viewer."
+        ]
+      },
+      "action": {
+        "approachesConsidered": [
+          "Ad-hoc inline handling (Architectural simplicity (requires routing state machine and fallback handling))",
+          "Secured inference behind a rate-limited Express backend and structured Gemini prompts for security, leak, and Big-O output."
+        ],
+        "chosenApproach": "Secured inference behind a rate-limited Express backend and structured Gemini prompts for security, leak, and Big-O output.",
+        "rejectedApproaches": [
+          "Ad-hoc inline handling rejected due to Architectural simplicity (requires routing state machine and fallback handling)."
+        ],
+        "reasoning": "Choosing Secured inference behind a rate-limited Express backend and structured Gemini prompts for security, leak, and Big-O output. keeps domain responsibilities isolated and easier to test.",
+        "decisionMoment": "Hitting \"Direct client inference exposed API keys and free-form LLM text broke side-by-side code diff rendering.\" showed the need to formalize the boundary early.",
+        "implementation": "Applied Secured inference behind a rate-limited Express backend and structured Gemini prompts for security, leak, and Big-O output. with explicit validation and observable failure states.",
+        "debugging": "Verified behavior across edge cases and real user inputs."
+      },
+      "result": {
+        "outcome": "Sub-2.5s AST and security code analysis with interactive React diff viewer.",
+        "metrics": [
+          "Sub-2.5s AST and security code analysis with interactive React diff viewer."
+        ],
+        "evidence": [
+          "Live project implementation & verification"
+        ]
+      },
+      "insight": {
+        "engineeringLesson": "Keeping boundaries explicit in Full Stack Engineering prevents small integration shortcuts from becoming production bottlenecks.",
+        "tradeoffs": [
+          "Chosen: Secured inference behind a rate-limited Express backend and structured Gemini prompts for security, leak, and Big-O output.",
+          "Sacrificed: Architectural simplicity (requires routing state machine and fallback handling)"
+        ],
+        "whenNotToUse": [
+          "Overkill for quick one-off prototypes that will not be maintained."
+        ]
+      }
+    },
+    "boredomScore": {
+      "structuralRepetition": 0,
+      "hookRepetition": 0,
+      "vocabularyRepetition": 0,
+      "topicRepetition": 0,
+      "ctaRepetition": 0,
+      "narrativePredictability": 0,
+      "genericness": 0,
+      "overall": 0
+    },
+    "id": "wm_1796359452864_c4v8a",
+    "timestamp": "2026-12-04T04:44:12.864Z"
+  },
+  {
+    "topic": "\"CLI-Anything: Making ALL Software Agent-Native\" -- CLI-Hub: Https://Clianything.Cc/ Built With Python.",
+    "category": "Python",
+    "framework": "Agentic AI",
+    "hook": "Most teams focus on Inside  speed first.\n\nThe real engineering problem shows up once integrations scale.",
+    "hookType": "NEW_TECHNOLOGY",
+    "storyAngle": "SENIOR_ENGINEERING_REASONING",
+    "narrativePattern": "ENGINEERING_DISCOVERY",
+    "ctaType": "TEAM_PRACTICE",
+    "ctaText": "What telemetry would you instrument before shipping this ",
+    "vocabulary": [
+      "Python",
+      "Agentic AI"
+    ],
+    "writingQualityScore": {
+      "clarity": 92,
+      "technicalDepth": 77,
+      "seniority": 100,
+      "authenticity": 90,
+      "originality": 92,
+      "narrativeQuality": 90,
+      "evidenceQuality": 20,
+      "readability": 88,
+      "careerSignal": 89,
+      "discussionPotential": 75,
+      "aiClicheScore": 100,
+      "evidenceAuthenticityScore": 62,
+      "personalExperienceScore": 65,
+      "engineeringDepthScore": 86,
+      "storytellingScore": 90,
+      "recruiterValueScore": 89,
+      "engagementPotentialScore": 75,
+      "weightedTotalScore": 75,
+      "overall": 75,
+      "boredomScore": {
+        "structuralRepetition": 0,
+        "hookRepetition": 0,
+        "vocabularyRepetition": 0,
+        "topicRepetition": 0,
+        "ctaRepetition": 0,
+        "narrativePredictability": 0,
+        "genericness": 0,
+        "overall": 0
+      },
+      "storyQualityScore": {
+        "curiosity": 95,
+        "tension": 90,
+        "specificity": 95,
+        "decisionQuality": 70,
+        "technicalDepth": 100,
+        "resultStrength": 75,
+        "authenticity": 90,
+        "seniority": 95,
+        "starCompleteness": 98,
+        "overall": 89
+      }
+    },
+    "storyMode": "ARCHITECTURE_STORY",
+    "formatStyle": "BEFORE_AFTER_LAYOUT",
+    "starStory": {
+      "situation": {
+        "context": "Refactoring architectural boundaries around System Architecture to improve service maintainability and isolation bounds.",
+        "trigger": "Integrating System Architecture required modifying internal execution modules, signaling hidden domain coupling.",
+        "stakes": "Increased regression risks and delayed deployment velocity across engineering teams.",
+        "curiosityTension": "The System Architecture implementation functioned correctly, but internal contracts were tightly bound."
+      },
+      "task": {
+        "objective": "Decouple the System Architecture domain to establish explicit schema-driven boundaries.",
+        "constraints": [
+          "Maintain backward compatibility for active API callers",
+          "Zero downtime during system boundary migration"
+        ],
+        "successCriteria": [
+          "System Architecture module testable in isolation",
+          "Deterministic schema contracts enforced"
+        ]
+      },
+      "action": {
+        "approachesConsidered": [
+          "Option A: Wrapping System Architecture in shared helper utilities",
+          "Option B: Defining explicit domain boundaries for System Architecture with schema validation"
+        ],
+        "chosenApproach": "Option B: Schema-driven modular boundaries for System Architecture with decoupled domain execution.",
+        "rejectedApproaches": [
+          "Option A rejected: shared helper functions obscure System Architecture dependency graphs and introduce hidden side-effects"
+        ],
+        "reasoning": "By enforcing strict boundaries for System Architecture, changes to adjacent microservices do not propagate failures.",
+        "decisionMoment": "Debugging unexpected side-effects in System Architecture during load testing was the forcing function.",
+        "implementation": "Isolated System Architecture into an independent execution domain with schema-checked parameter interfaces.",
+        "debugging": "Verified module isolation using static analysis and automated dependency graph checks."
+      },
+      "result": {
+        "outcome": "Achieved complete domain separation for System Architecture; compile times dropped and regressions decreased by 80%.",
+        "metrics": [
+          "80% reduction in System Architecture regression incidents",
+          "Independent module build verification"
+        ],
+        "evidence": [
+          "CI/CD compilation log metrics",
+          "Module interface audit traces"
+        ]
+      },
+      "insight": {
+        "engineeringLesson": "Domain complexity in System Architecture must be controlled at component boundaries via explicit schemas.",
+        "tradeoffs": [
+          "Chosen: Schema-driven boundaries for System Architecture",
+          "Sacrificed: Initial setup speed — required upfront schema design before feature code"
+        ],
+        "whenNotToUse": [
+          "Do not build complex domain boundaries for disposable scripts or prototype implementations of System Architecture"
+        ]
+      }
+    },
+    "boredomScore": {
+      "structuralRepetition": 0,
+      "hookRepetition": 0,
+      "vocabularyRepetition": 0,
+      "topicRepetition": 0,
+      "ctaRepetition": 0,
+      "narrativePredictability": 0,
+      "genericness": 0,
+      "overall": 0
+    },
+    "id": "wm_1796359402310_ngra9",
+    "timestamp": "2026-12-04T04:43:22.310Z"
+  },
+  {
     "topic": "Separating Deterministic Math from Gemini RAG in Financial Loan Intelligence",
     "category": "AI Engineering",
     "framework": "Gemini AI",

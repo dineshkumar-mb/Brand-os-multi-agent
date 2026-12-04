@@ -1,5 +1,38 @@
 [
   {
+    "id": "urn:li:share:7534477645267329024",
+    "title": "Building a Sub-2.5s AI Code Reviewer Behind a Rate-Limited Express Proxy",
+    "platform": "LINKEDIN",
+    "category": "Full Stack Engineering",
+    "framework": "Express.js",
+    "supportingTech": [
+      "React.js",
+      "Node.js",
+      "Express.js",
+      "Gemini API",
+      "Tailwind CSS"
+    ],
+    "keywords": [
+      "Express.js",
+      "Gemini API",
+      "React.js",
+      "Code Review",
+      "Security"
+    ],
+    "hook": "Adding extra caching to Express.js actually hid the real bug longer.",
+    "fullText": "Adding extra caching to Express.js actually hid the real bug longer.\n\nDirect client inference exposed API keys and free-form LLM text broke side-by-side code diff rendering.\n\nKey takeaways:\n\n• What changed: Secured inference behind a rate-limited Express backend and structured Gemini prompts for security, leak, and Big-O output\n\n• Impact: Sub-2.5s AST and security code analysis with interactive React diff viewer\n\n• Trade-off: Added operational overhead in exchange for fault isolation\n\nRule of thumb: Keeping boundaries explicit in Full Stack Engineering prevents small integration shortcuts from becoming production bottlenecks\n\nHow does your team handle the Express.js trade-off under production load?\n\n#FullStackDeveloper #MERNStack #NodeJS #AIEngineering #SoftwareEngineering",
+    "publishedAt": "2026-12-04T04:44:15.227Z",
+    "engagementMetrics": {
+      "impressions": 284,
+      "reactions": 24,
+      "comments": 6,
+      "shares": 2,
+      "saves": 2,
+      "profileVisits": 14,
+      "followersGained": 7
+    }
+  },
+  {
     "id": "urn:li:share:7534215102330400768",
     "title": "Separating Deterministic Math from Gemini RAG in Financial Loan Intelligence",
     "platform": "LINKEDIN",
