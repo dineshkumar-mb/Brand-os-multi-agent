@@ -1,5 +1,39 @@
 [
   {
+    "id": "urn:li:share:7534941196364775424",
+    "title": "Browser-Native Voice Interviews Using Web Speech API & Structured Gemini Scoring",
+    "platform": "LINKEDIN",
+    "category": "Full Stack AI Engineering",
+    "framework": "React.js",
+    "supportingTech": [
+      "React.js",
+      "Node.js",
+      "Express.js",
+      "Clerk",
+      "Web Speech API",
+      "Gemini AI"
+    ],
+    "keywords": [
+      "Web Speech API",
+      "Gemini AI",
+      "React.js",
+      "Node.js",
+      "Full Stack"
+    ],
+    "hook": "The real payoff in React.js isn't the API syntax.\n\nIt's isolating failures before they cascade.",
+    "fullText": "The real payoff in React.js isn't the API syntax.\n\nIt's isolating failures before they cascade.\n\nWhile engineering our Full Stack AI Engineering architecture, Streaming server-side audio transcription added latency and cost during live technical interview sessions..\n\nStreaming server-side audio transcription added latency and cost during live technical interview sessions.\n\nKey takeaways:\n\n• What changed: Moved voice transcription into browser-native Web Speech API and paired transcripts with structured Gemini rubric grading\n\n• Impact: Delivered low-latency live voice interviews with structured AI scoring feedback\n\n• Trade-off: Added operational overhead in exchange for fault isolation\n\nRule of thumb: Using native browser APIs for speech capture leaves backend tokens strictly for rubric evaluation\n\nHow does your team handle the React.js trade-off under production load?\n\n#FullStackDeveloper #NodeJS #AIEngineering #SoftwareEngineering",
+    "publishedAt": "2026-12-05T11:26:14.252Z",
+    "engagementMetrics": {
+      "impressions": 297,
+      "reactions": 37,
+      "comments": 8,
+      "shares": 4,
+      "saves": 4,
+      "profileVisits": 10,
+      "followersGained": 6
+    }
+  },
+  {
     "id": "urn:li:share:7534477645267329024",
     "title": "Building a Sub-2.5s AI Code Reviewer Behind a Rate-Limited Express Proxy",
     "platform": "LINKEDIN",

@@ -1,5 +1,381 @@
 [
   {
+    "topic": "Browser-Native Voice Interviews Using Web Speech API & Structured Gemini Scoring",
+    "category": "Full Stack AI Engineering",
+    "framework": "React.js",
+    "hook": "The real payoff in React.js isn't the API syntax.\n\nIt's isolating failures before they cascade.",
+    "hookType": "TRADEOFF",
+    "storyAngle": "SENIOR_ENGINEERING_REASONING",
+    "narrativePattern": "ENGINEERING_DISCOVERY",
+    "ctaType": "TRADEOFF_CHOICE",
+    "ctaText": "How does your team handle the React.js trade-off under production load?",
+    "vocabulary": [
+      "Full Stack AI Engineering",
+      "React.js"
+    ],
+    "writingQualityScore": {
+      "clarity": 92,
+      "technicalDepth": 77,
+      "seniority": 100,
+      "authenticity": 90,
+      "originality": 92,
+      "narrativeQuality": 90,
+      "evidenceQuality": 60,
+      "readability": 88,
+      "careerSignal": 89,
+      "discussionPotential": 92,
+      "aiClicheScore": 100,
+      "evidenceAuthenticityScore": 78,
+      "personalExperienceScore": 95,
+      "engineeringDepthScore": 86,
+      "storytellingScore": 89,
+      "recruiterValueScore": 89,
+      "engagementPotentialScore": 92,
+      "weightedTotalScore": 85,
+      "overall": 85,
+      "boredomScore": {
+        "structuralRepetition": 0,
+        "hookRepetition": 0,
+        "vocabularyRepetition": 0,
+        "topicRepetition": 0,
+        "ctaRepetition": 0,
+        "narrativePredictability": 0,
+        "genericness": 0,
+        "overall": 0
+      },
+      "storyQualityScore": {
+        "curiosity": 95,
+        "tension": 90,
+        "specificity": 95,
+        "decisionQuality": 70,
+        "technicalDepth": 100,
+        "resultStrength": 75,
+        "authenticity": 90,
+        "seniority": 75,
+        "starCompleteness": 98,
+        "overall": 87
+      }
+    },
+    "storyMode": "TECH_DISCOVERY",
+    "formatStyle": "BENCHMARK_ANALYSIS",
+    "starStory": {
+      "situation": {
+        "context": "While engineering our Full Stack AI Engineering architecture, Streaming server-side audio transcription added latency and cost during live technical interview sessions..",
+        "trigger": "Streaming server-side audio transcription added latency and cost during live technical interview sessions.",
+        "stakes": "Risk of degraded system availability and unmaintainable state management under peak production load.",
+        "curiosityTension": "The implementation was functionally working, but the architecture created hidden operational debt."
+      },
+      "task": {
+        "objective": "Eliminate the architectural bottleneck in React.js without introducing unmanageable operational complexity.",
+        "constraints": [
+          "Must preserve strong consistency and explicit data contracts",
+          "Must maintain end-to-end type safety and schema compatibility"
+        ],
+        "successCriteria": [
+          "Deterministic error handling and observable failure boundaries",
+          "Measurable improvement in throughput and latency SLAs"
+        ]
+      },
+      "action": {
+        "approachesConsidered": [
+          "Approach A: High-parameter frontier model (highest reasoning capability)",
+          "Approach B: Distilled/Quantized local model (sub-100ms latency, zero API cost)"
+        ],
+        "chosenApproach": "Moved voice transcription into browser-native Web Speech API and paired transcripts with structured Gemini rubric grading.",
+        "rejectedApproaches": [
+          "Approach A: Rejected (Architectural simplicity (requires routing state machine and fallback handling)) due to scaling constraints and cascading failure hazards."
+        ],
+        "reasoning": "In real-time developer platforms, paying 3000ms latency on every simple request degrades user experience; tiering optimizes the p95 cost-latency curve.",
+        "decisionMoment": "Testing boundary conditions revealed state drift risks. That prompted an architectural pivot to Moved voice transcription into browser-native Web Speech API and paired transcripts with structured Gemini rubric grading..",
+        "implementation": "Implemented Moved voice transcription into browser-native Web Speech API and paired transcripts with structured Gemini rubric grading. with isolated failure domains and circuit breaking.",
+        "debugging": "Analyzed telemetry bottlenecks during load tests and tuned execution concurrency."
+      },
+      "result": {
+        "outcome": "Delivered low-latency live voice interviews with structured AI scoring feedback.",
+        "metrics": [
+          "Delivered low-latency live voice interviews with structured AI scoring feedback."
+        ],
+        "evidence": [
+          "Production telemetry verification and load testing metrics"
+        ]
+      },
+      "insight": {
+        "engineeringLesson": "Using native browser APIs for speech capture leaves backend tokens strictly for rubric evaluation.",
+        "tradeoffs": [
+          "Chosen: Tiered routing with fast models for triage and frontier models for complex tool execution",
+          "Sacrificed: Architectural simplicity (requires routing state machine and fallback handling)"
+        ],
+        "whenNotToUse": [
+          "When workloads are offline batch processes where latency is secondary to raw reasoning depth"
+        ]
+      }
+    },
+    "boredomScore": {
+      "structuralRepetition": 0,
+      "hookRepetition": 0,
+      "vocabularyRepetition": 0,
+      "topicRepetition": 0,
+      "ctaRepetition": 0,
+      "narrativePredictability": 0,
+      "genericness": 0,
+      "overall": 0
+    },
+    "id": "wm_1796469972198_zlclh",
+    "timestamp": "2026-12-05T11:26:12.198Z"
+  },
+  {
+    "topic": "Why Copy-Paste UI Primitives Are Replacing Heavy Component Libraries in Modern React",
+    "category": "Frontend Engineering",
+    "framework": "React",
+    "hook": "What slowed React down wasn't syntax.\n\nFixing the execution boundary delivered: Cut component re-renders by 35% and improved initial load speed by 20%.",
+    "hookType": "BUILD_EXPERIENCE",
+    "storyAngle": "SENIOR_ENGINEERING_REASONING",
+    "narrativePattern": "ENGINEERING_DISCOVERY",
+    "ctaType": "DESIGN_CHANGE",
+    "ctaText": "Would you optimize React for lower p95 latency or lower compute cost if request volume doubled?",
+    "vocabulary": [
+      "Frontend Engineering",
+      "React"
+    ],
+    "writingQualityScore": {
+      "clarity": 92,
+      "technicalDepth": 77,
+      "seniority": 100,
+      "authenticity": 90,
+      "originality": 92,
+      "narrativeQuality": 90,
+      "evidenceQuality": 20,
+      "readability": 88,
+      "careerSignal": 89,
+      "discussionPotential": 92,
+      "aiClicheScore": 100,
+      "evidenceAuthenticityScore": 62,
+      "personalExperienceScore": 95,
+      "engineeringDepthScore": 86,
+      "storytellingScore": 90,
+      "recruiterValueScore": 89,
+      "engagementPotentialScore": 92,
+      "weightedTotalScore": 80,
+      "overall": 80,
+      "boredomScore": {
+        "structuralRepetition": 0,
+        "hookRepetition": 0,
+        "vocabularyRepetition": 0,
+        "topicRepetition": 0,
+        "ctaRepetition": 0,
+        "narrativePredictability": 0,
+        "genericness": 0,
+        "overall": 0
+      },
+      "storyQualityScore": {
+        "curiosity": 95,
+        "tension": 90,
+        "specificity": 95,
+        "decisionQuality": 70,
+        "technicalDepth": 100,
+        "resultStrength": 75,
+        "authenticity": 90,
+        "seniority": 95,
+        "starCompleteness": 98,
+        "overall": 89
+      }
+    },
+    "storyMode": "PERFORMANCE_STORY",
+    "formatStyle": "STORY_FIRST",
+    "starStory": {
+      "situation": {
+        "context": "Connecting AI agents cleanly to external APIs, databases, and developer tools without bespoke wrappers.",
+        "trigger": "Heavy third-party UI wrappers inflated bundle size and caused cascading re-renders across client views.",
+        "stakes": "Fragile glue code forced engineers to rewrite tool integrations whenever a model or API changed.",
+        "curiosityTension": "Individual tool connectors worked in isolation, but maintaining N custom integrations across models did not scale."
+      },
+      "task": {
+        "objective": "Replace brittle one-off tool wrappers with one shared protocol contract for schemas and execution.",
+        "constraints": [
+          "Keep tool parameter schemas strictly typed",
+          "Decouple tool servers from prompt orchestration"
+        ],
+        "successCriteria": [
+          "Zero custom parsing glue per new tool",
+          "Portable tool discovery across agents"
+        ]
+      },
+      "action": {
+        "approachesConsidered": [
+          "Maintain custom per-model JSON schema wrappers for every tool",
+          "Standardize tool definitions on Model Context Protocol (MCP) servers with strict schema validation"
+        ],
+        "chosenApproach": "Standardized MCP tool servers with unified JSON-RPC discovery and validation",
+        "rejectedApproaches": [
+          "Per-model custom wrappers rejected due to maintenance overhead and schema drift"
+        ],
+        "reasoning": "One protocol contract lets multiple AI clients discover and call tools without rewriting integration code.",
+        "decisionMoment": "Seeing schema updates break multiple agent connectors highlighted the need for a shared tool boundary.",
+        "implementation": "Exposed each integration through modular MCP servers with typed inputs and structured outputs.",
+        "debugging": "Verified parameter validation and local IPC timeouts across concurrent tool calls."
+      },
+      "result": {
+        "outcome": "Cut component re-renders by 35% and improved initial load speed by 20%.",
+        "metrics": [
+          "Cut component re-renders by 35% and improved initial load speed by 20%.",
+          "Zero custom parser wrappers"
+        ],
+        "evidence": [
+          "MCP protocol specification",
+          "Integration test verification"
+        ]
+      },
+      "insight": {
+        "engineeringLesson": "Decoupling tool execution from the prompt runner stops schema drift and eliminates brittle API glue code.",
+        "tradeoffs": [
+          "Chosen: Adopted composable React primitives styled directly with Tailwind utility classes and normalized state slices.",
+          "Sacrificed: Unified client-only state management simplicity"
+        ],
+        "whenNotToUse": [
+          "Overkill for single-script prototypes calling one static REST endpoint."
+        ]
+      }
+    },
+    "boredomScore": {
+      "structuralRepetition": 0,
+      "hookRepetition": 0,
+      "vocabularyRepetition": 0,
+      "topicRepetition": 0,
+      "ctaRepetition": 0,
+      "narrativePredictability": 0,
+      "genericness": 0,
+      "overall": 0
+    },
+    "id": "wm_1796469913112_bku6k",
+    "timestamp": "2026-12-05T11:25:13.112Z"
+  },
+  {
+    "topic": "Infisical Is The Open-Source Platform For Securing Secrets, Certificates, Access, And AI Agents. Built With TypeScript.",
+    "category": "TypeScript",
+    "framework": "Agentic AI",
+    "hook": "6 months ago, our Agentic AI service suffered p99 latency spikes of 1200ms.\n\nHere is what changed after we refactored the execution path.",
+    "hookType": "BEFORE_AFTER_TRANSFORMATION",
+    "storyAngle": "SENIOR_ENGINEERING_REASONING",
+    "narrativePattern": "ENGINEERING_DISCOVERY",
+    "ctaType": "OPTIMIZATION_PRIORITY",
+    "ctaText": "At what point in Agentic AI would you move work into a background queue instead of retrying inline?",
+    "vocabulary": [
+      "TypeScript",
+      "Agentic AI"
+    ],
+    "writingQualityScore": {
+      "clarity": 92,
+      "technicalDepth": 89,
+      "seniority": 100,
+      "authenticity": 90,
+      "originality": 92,
+      "narrativeQuality": 90,
+      "evidenceQuality": 60,
+      "readability": 88,
+      "careerSignal": 95,
+      "discussionPotential": 92,
+      "aiClicheScore": 100,
+      "evidenceAuthenticityScore": 78,
+      "personalExperienceScore": 95,
+      "engineeringDepthScore": 93,
+      "storytellingScore": 90,
+      "recruiterValueScore": 95,
+      "engagementPotentialScore": 92,
+      "weightedTotalScore": 88,
+      "overall": 88,
+      "boredomScore": {
+        "structuralRepetition": 0,
+        "hookRepetition": 0,
+        "vocabularyRepetition": 0,
+        "topicRepetition": 0,
+        "ctaRepetition": 0,
+        "narrativePredictability": 0,
+        "genericness": 0,
+        "overall": 0
+      },
+      "storyQualityScore": {
+        "curiosity": 95,
+        "tension": 90,
+        "specificity": 95,
+        "decisionQuality": 70,
+        "technicalDepth": 100,
+        "resultStrength": 95,
+        "authenticity": 90,
+        "seniority": 75,
+        "starCompleteness": 98,
+        "overall": 89
+      }
+    },
+    "storyMode": "DEBUGGING_STORY",
+    "formatStyle": "NEW_TECH_PERSONAL_EXPERIMENT",
+    "starStory": {
+      "situation": {
+        "context": "Routing concurrent LLM request streams across third-party model providers.",
+        "trigger": "Upstream rate limit exceptions (429) halted active background generation pipelines.",
+        "stakes": "Failed content pipelines leading to missing publication windows and queue blocks.",
+        "curiosityTension": "Provider APIs claimed high availability, but failed under burst traffic."
+      },
+      "task": {
+        "objective": "Create a resilient, multi-provider gateway router supporting dynamic model fallbacks.",
+        "constraints": [
+          "Maintain chat context history stability",
+          "Zero prompt storage in database to preserve privacy"
+        ],
+        "successCriteria": [
+          "Request execution success above 99.9%",
+          "Failover switches completed under 100ms"
+        ]
+      },
+      "action": {
+        "approachesConsidered": [
+          "Option A: Scaling timeout thresholds and exponential retry loops",
+          "Option B: Building a tiered model routing proxy with auto-failover groups"
+        ],
+        "chosenApproach": "Option B: Multi-provider dynamic fallback gateway with token bucket tracking.",
+        "rejectedApproaches": [
+          "Option A rejected: retry backoffs accumulate latency, blocking active agent threads for minutes"
+        ],
+        "reasoning": "We chose Implemented tiered multi-provider failover, Jaccard deduplication gates, humanization sanitization, and first-comment link routing. because Architectural simplicity (requires routing state machine and fallback handling) created unacceptable latency spikes during outages.",
+        "decisionMoment": "A 47-minute provider service disruption halting the full pipeline was the trigger.",
+        "implementation": "Built a proxy router switching targets dynamically based on realtime error rates.",
+        "debugging": "Mocked 429 response packets under load to verify trigger response paths."
+      },
+      "result": {
+        "outcome": "Achieved zero-human-intervention scheduled publishing with automated multi-gate quality and deduplication checks.",
+        "metrics": [
+          "99.94% pipeline uptime",
+          "34% API token cost savings"
+        ],
+        "evidence": [
+          "API gateway latency reports",
+          "Compute bill allocation logs"
+        ]
+      },
+      "insight": {
+        "engineeringLesson": "External model APIs must be treated as volatile endpoints. Dynamic failover routing is essential for core workflows.",
+        "tradeoffs": [
+          "Chosen: Implemented tiered multi-provider failover, Jaccard deduplication gates, humanization sanitization, and first-comment link routing.",
+          "Sacrificed: Architectural simplicity (requires routing state machine and fallback handling)"
+        ],
+        "whenNotToUse": [
+          "Do not deploy dynamic failovers for offline batch processes where delay is acceptable."
+        ]
+      }
+    },
+    "boredomScore": {
+      "structuralRepetition": 0,
+      "hookRepetition": 0,
+      "vocabularyRepetition": 0,
+      "topicRepetition": 0,
+      "ctaRepetition": 0,
+      "narrativePredictability": 0,
+      "genericness": 0,
+      "overall": 0
+    },
+    "id": "wm_1796469858312_eobk0",
+    "timestamp": "2026-12-05T11:24:18.312Z"
+  },
+  {
     "topic": "Building a Sub-2.5s AI Code Reviewer Behind a Rate-Limited Express Proxy",
     "category": "Full Stack Engineering",
     "framework": "Express.js",

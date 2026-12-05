@@ -23,11 +23,12 @@
       "React re-render optimization",
       "Modular UI architecture"
     ],
-    "lastDemonstratedDate": "2026-12-04T04:44:15.230Z",
+    "lastDemonstratedDate": "2026-12-05T11:26:14.254Z",
     "postIds": [
       "urn:li:share:7532113198687309824",
       "urn:li:share:7534215102330400768",
-      "urn:li:share:7534477645267329024"
+      "urn:li:share:7534477645267329024",
+      "urn:li:share:7534941196364775424"
     ]
   },
   {
@@ -54,11 +55,12 @@
       "Webhook idempotency",
       "API proxy security"
     ],
-    "lastDemonstratedDate": "2026-12-04T04:44:15.230Z",
+    "lastDemonstratedDate": "2026-12-05T11:26:14.255Z",
     "postIds": [
       "urn:li:share:7532113198687309824",
       "urn:li:share:7534215102330400768",
-      "urn:li:share:7534477645267329024"
+      "urn:li:share:7534477645267329024",
+      "urn:li:share:7534941196364775424"
     ]
   },
   {
@@ -85,10 +87,11 @@
       "LLM failover routing",
       "Prompt drift mitigation"
     ],
-    "lastDemonstratedDate": "2026-12-03T11:21:00.061Z",
+    "lastDemonstratedDate": "2026-12-05T11:26:14.255Z",
     "postIds": [
       "urn:li:share:7532113198687309824",
-      "urn:li:share:7534215102330400768"
+      "urn:li:share:7534215102330400768",
+      "urn:li:share:7534941196364775424"
     ]
   },
   {
@@ -171,11 +174,12 @@
       "Browser-native APIs vs cloud APIs",
       "GitHub Actions automation"
     ],
-    "lastDemonstratedDate": "2026-12-04T04:44:15.228Z",
+    "lastDemonstratedDate": "2026-12-05T11:26:14.255Z",
     "postIds": [
       "urn:li:share:7532113198687309824",
       "urn:li:share:7534215102330400768",
-      "urn:li:share:7534477645267329024"
+      "urn:li:share:7534477645267329024",
+      "urn:li:share:7534941196364775424"
     ]
   },
   {
@@ -202,11 +206,12 @@
       "Multi-tenant data isolation",
       "Payment webhook security"
     ],
-    "lastDemonstratedDate": "2026-12-04T04:44:15.230Z",
+    "lastDemonstratedDate": "2026-12-05T11:26:14.255Z",
     "postIds": [
       "urn:li:share:7532113198687309824",
       "urn:li:share:7534215102330400768",
-      "urn:li:share:7534477645267329024"
+      "urn:li:share:7534477645267329024",
+      "urn:li:share:7534941196364775424"
     ]
   },
   {
@@ -233,11 +238,12 @@
       "TypeScript component props",
       "Tailwind design systems"
     ],
-    "lastDemonstratedDate": "2026-12-04T04:44:15.230Z",
+    "lastDemonstratedDate": "2026-12-05T11:26:14.254Z",
     "postIds": [
       "urn:li:share:7532113198687309824",
       "urn:li:share:7534215102330400768",
-      "urn:li:share:7534477645267329024"
+      "urn:li:share:7534477645267329024",
+      "urn:li:share:7534941196364775424"
     ]
   },
   {
@@ -264,10 +270,11 @@
       "Preventing LLM math hallucinations",
       "MCP tool schemas"
     ],
-    "lastDemonstratedDate": "2026-12-03T11:21:00.061Z",
+    "lastDemonstratedDate": "2026-12-05T11:26:14.255Z",
     "postIds": [
       "urn:li:share:7532113198687309824",
-      "urn:li:share:7534215102330400768"
+      "urn:li:share:7534215102330400768",
+      "urn:li:share:7534941196364775424"
     ]
   }
 ]
