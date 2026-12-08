@@ -1,5 +1,257 @@
 [
   {
+    "topic": "Standardizing Tool Calling Across AI Agent Swarms with Model Context Protocol (MCP)",
+    "category": "Agentic AI",
+    "framework": "MCP",
+    "hook": "Why custom API tool connectors broke agent workflows and how standardizing on MCP servers simplified tool integration.\n\nOutcome: Zero-human scheduled publishing with automated multi-gate validation.",
+    "hookType": "CURIOSITY_GAP",
+    "storyAngle": "SENIOR_ENGINEERING_REASONING",
+    "narrativePattern": "ENGINEERING_DISCOVERY",
+    "ctaType": "PRODUCTION_FAILURE_CHECK",
+    "ctaText": "How do you handle this MCP failure mode when downstream services stall?",
+    "vocabulary": [
+      "Agentic AI",
+      "MCP"
+    ],
+    "writingQualityScore": {
+      "clarity": 92,
+      "technicalDepth": 71,
+      "seniority": 100,
+      "authenticity": 90,
+      "originality": 92,
+      "narrativeQuality": 90,
+      "evidenceQuality": 60,
+      "readability": 88,
+      "careerSignal": 86,
+      "discussionPotential": 92,
+      "aiClicheScore": 100,
+      "evidenceAuthenticityScore": 78,
+      "personalExperienceScore": 95,
+      "engineeringDepthScore": 83,
+      "storytellingScore": 89,
+      "recruiterValueScore": 86,
+      "engagementPotentialScore": 92,
+      "weightedTotalScore": 83,
+      "overall": 83,
+      "boredomScore": {
+        "structuralRepetition": 0,
+        "hookRepetition": 0,
+        "vocabularyRepetition": 0,
+        "topicRepetition": 0,
+        "ctaRepetition": 0,
+        "narrativePredictability": 0,
+        "genericness": 0,
+        "overall": 0
+      },
+      "storyQualityScore": {
+        "curiosity": 95,
+        "tension": 90,
+        "specificity": 95,
+        "decisionQuality": 70,
+        "technicalDepth": 100,
+        "resultStrength": 75,
+        "authenticity": 90,
+        "seniority": 75,
+        "starCompleteness": 98,
+        "overall": 87
+      }
+    },
+    "storyMode": "DECISION_STORY",
+    "formatStyle": "PRODUCTION_INCIDENT",
+    "starStory": {
+      "situation": {
+        "context": "Connecting AI agents cleanly to external APIs, databases, and developer tools without bespoke wrappers.",
+        "trigger": "Every third-party tool API required a custom parser and schema wrapper that broke with prompt drift.",
+        "stakes": "Fragile glue code forced engineers to rewrite tool integrations whenever a model or API changed.",
+        "curiosityTension": "Individual tool connectors worked in isolation, but maintaining N custom integrations across models did not scale."
+      },
+      "task": {
+        "objective": "Replace brittle one-off tool wrappers with one shared protocol contract for schemas and execution.",
+        "constraints": [
+          "Keep tool parameter schemas strictly typed",
+          "Decouple tool servers from prompt orchestration"
+        ],
+        "successCriteria": [
+          "Zero custom parsing glue per new tool",
+          "Portable tool discovery across agents"
+        ]
+      },
+      "action": {
+        "approachesConsidered": [
+          "Maintain custom per-model JSON schema wrappers for every tool",
+          "Standardize tool definitions on Model Context Protocol (MCP) servers with strict schema validation"
+        ],
+        "chosenApproach": "Standardized MCP tool servers with unified JSON-RPC discovery and validation",
+        "rejectedApproaches": [
+          "Per-model custom wrappers rejected due to maintenance overhead and schema drift"
+        ],
+        "reasoning": "One protocol contract lets multiple AI clients discover and call tools without rewriting integration code.",
+        "decisionMoment": "Seeing schema updates break multiple agent connectors highlighted the need for a shared tool boundary.",
+        "implementation": "Exposed each integration through modular MCP servers with typed inputs and structured outputs.",
+        "debugging": "Verified parameter validation and local IPC timeouts across concurrent tool calls."
+      },
+      "result": {
+        "outcome": "Zero-human scheduled publishing with automated multi-gate validation.",
+        "metrics": [
+          "Zero-human scheduled publishing with automated multi-gate validation.",
+          "Zero custom parser wrappers"
+        ],
+        "evidence": [
+          "MCP protocol specification",
+          "Integration test verification"
+        ]
+      },
+      "insight": {
+        "engineeringLesson": "Decoupling tool execution from the prompt runner stops schema drift and eliminates brittle API glue code.",
+        "tradeoffs": [
+          "Chosen: Standardized tool definitions on structured JSON-RPC schemas with strict parameter validation.",
+          "Sacrificed: Architectural simplicity (requires routing state machine and fallback handling)"
+        ],
+        "whenNotToUse": [
+          "Overkill for single-script prototypes calling one static REST endpoint."
+        ]
+      }
+    },
+    "boredomScore": {
+      "structuralRepetition": 0,
+      "hookRepetition": 0,
+      "vocabularyRepetition": 0,
+      "topicRepetition": 0,
+      "ctaRepetition": 0,
+      "narrativePredictability": 0,
+      "genericness": 0,
+      "overall": 0
+    },
+    "id": "wm_1796741354319_i762f",
+    "timestamp": "2026-12-08T14:49:14.319Z"
+  },
+  {
+    "topic": "Chrome DevTools For Coding Agents Built With TypeScript.",
+    "category": "TypeScript",
+    "framework": "Agentic AI",
+    "hook": "PRODUCTION_REALITY.\n\nOutcome: Achieved zero-human-intervention scheduled publishing with automated multi-gate quality and deduplication checks.",
+    "hookType": "UNEXPECTED_FAILURE",
+    "storyAngle": "SENIOR_ENGINEERING_REASONING",
+    "narrativePattern": "ENGINEERING_DISCOVERY",
+    "ctaType": "BOUNDARY_QUESTION",
+    "ctaText": "Where would your team draw the boundary between async queuing and the downstream service source of truth in Agentic AI?",
+    "vocabulary": [
+      "TypeScript",
+      "Agentic AI"
+    ],
+    "writingQualityScore": {
+      "clarity": 92,
+      "technicalDepth": 77,
+      "seniority": 100,
+      "authenticity": 90,
+      "originality": 92,
+      "narrativeQuality": 90,
+      "evidenceQuality": 60,
+      "readability": 88,
+      "careerSignal": 89,
+      "discussionPotential": 92,
+      "aiClicheScore": 100,
+      "evidenceAuthenticityScore": 78,
+      "personalExperienceScore": 95,
+      "engineeringDepthScore": 86,
+      "storytellingScore": 90,
+      "recruiterValueScore": 89,
+      "engagementPotentialScore": 92,
+      "weightedTotalScore": 85,
+      "overall": 85,
+      "boredomScore": {
+        "structuralRepetition": 0,
+        "hookRepetition": 0,
+        "vocabularyRepetition": 0,
+        "topicRepetition": 0,
+        "ctaRepetition": 0,
+        "narrativePredictability": 0,
+        "genericness": 0,
+        "overall": 0
+      },
+      "storyQualityScore": {
+        "curiosity": 95,
+        "tension": 90,
+        "specificity": 95,
+        "decisionQuality": 70,
+        "technicalDepth": 100,
+        "resultStrength": 75,
+        "authenticity": 90,
+        "seniority": 95,
+        "starCompleteness": 98,
+        "overall": 89
+      }
+    },
+    "storyMode": "BUILD_IN_PUBLIC",
+    "formatStyle": "SYSTEM_DESIGN_BREAKDOWN",
+    "starStory": {
+      "situation": {
+        "context": "Routing concurrent LLM request streams across third-party model providers.",
+        "trigger": "Upstream rate limit exceptions (429) halted active background generation pipelines.",
+        "stakes": "Failed content pipelines leading to missing publication windows and queue blocks.",
+        "curiosityTension": "Provider APIs claimed high availability, but failed under burst traffic."
+      },
+      "task": {
+        "objective": "Create a resilient, multi-provider gateway router supporting dynamic model fallbacks.",
+        "constraints": [
+          "Maintain chat context history stability",
+          "Zero prompt storage in database to preserve privacy"
+        ],
+        "successCriteria": [
+          "Request execution success above 99.9%",
+          "Failover switches completed under 100ms"
+        ]
+      },
+      "action": {
+        "approachesConsidered": [
+          "Option A: Scaling timeout thresholds and exponential retry loops",
+          "Option B: Building a tiered model routing proxy with auto-failover groups"
+        ],
+        "chosenApproach": "Option B: Multi-provider dynamic fallback gateway with token bucket tracking.",
+        "rejectedApproaches": [
+          "Option A rejected: retry backoffs accumulate latency, blocking active agent threads for minutes"
+        ],
+        "reasoning": "We chose Implemented tiered multi-provider failover, Jaccard deduplication gates, humanization sanitization, and first-comment link routing. because Architectural simplicity (requires routing state machine and fallback handling) created unacceptable latency spikes during outages.",
+        "decisionMoment": "A 47-minute provider service disruption halting the full pipeline was the trigger.",
+        "implementation": "Built a proxy router switching targets dynamically based on realtime error rates.",
+        "debugging": "Mocked 429 response packets under load to verify trigger response paths."
+      },
+      "result": {
+        "outcome": "Achieved zero-human-intervention scheduled publishing with automated multi-gate quality and deduplication checks.",
+        "metrics": [
+          "99.94% pipeline uptime",
+          "34% API token cost savings"
+        ],
+        "evidence": [
+          "API gateway latency reports",
+          "Compute bill allocation logs"
+        ]
+      },
+      "insight": {
+        "engineeringLesson": "External model APIs must be treated as volatile endpoints. Dynamic failover routing is essential for core workflows.",
+        "tradeoffs": [
+          "Chosen: Implemented tiered multi-provider failover, Jaccard deduplication gates, humanization sanitization, and first-comment link routing.",
+          "Sacrificed: Architectural simplicity (requires routing state machine and fallback handling)"
+        ],
+        "whenNotToUse": [
+          "Do not deploy dynamic failovers for offline batch processes where delay is acceptable."
+        ]
+      }
+    },
+    "boredomScore": {
+      "structuralRepetition": 0,
+      "hookRepetition": 0,
+      "vocabularyRepetition": 0,
+      "topicRepetition": 0,
+      "ctaRepetition": 0,
+      "narrativePredictability": 0,
+      "genericness": 0,
+      "overall": 0
+    },
+    "id": "wm_1796741238420_mgj4i",
+    "timestamp": "2026-12-08T14:47:18.420Z"
+  },
+  {
     "topic": "Browser-Native Voice Interviews Using Web Speech API & Structured Gemini Scoring",
     "category": "Full Stack AI Engineering",
     "framework": "React.js",

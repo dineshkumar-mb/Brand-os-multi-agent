@@ -55,12 +55,13 @@
       "Webhook idempotency",
       "API proxy security"
     ],
-    "lastDemonstratedDate": "2026-12-05T11:26:14.255Z",
+    "lastDemonstratedDate": "2026-12-08T14:49:17.056Z",
     "postIds": [
       "urn:li:share:7532113198687309824",
       "urn:li:share:7534215102330400768",
       "urn:li:share:7534477645267329024",
-      "urn:li:share:7534941196364775424"
+      "urn:li:share:7534941196364775424",
+      "urn:li:share:7536079457632215040"
     ]
   },
   {
@@ -87,11 +88,12 @@
       "LLM failover routing",
       "Prompt drift mitigation"
     ],
-    "lastDemonstratedDate": "2026-12-05T11:26:14.255Z",
+    "lastDemonstratedDate": "2026-12-08T14:49:17.057Z",
     "postIds": [
       "urn:li:share:7532113198687309824",
       "urn:li:share:7534215102330400768",
-      "urn:li:share:7534941196364775424"
+      "urn:li:share:7534941196364775424",
+      "urn:li:share:7536079457632215040"
     ]
   },
   {
@@ -174,12 +176,13 @@
       "Browser-native APIs vs cloud APIs",
       "GitHub Actions automation"
     ],
-    "lastDemonstratedDate": "2026-12-05T11:26:14.255Z",
+    "lastDemonstratedDate": "2026-12-08T14:49:17.056Z",
     "postIds": [
       "urn:li:share:7532113198687309824",
       "urn:li:share:7534215102330400768",
       "urn:li:share:7534477645267329024",
-      "urn:li:share:7534941196364775424"
+      "urn:li:share:7534941196364775424",
+      "urn:li:share:7536079457632215040"
     ]
   },
   {
@@ -206,12 +209,13 @@
       "Multi-tenant data isolation",
       "Payment webhook security"
     ],
-    "lastDemonstratedDate": "2026-12-05T11:26:14.255Z",
+    "lastDemonstratedDate": "2026-12-08T14:49:17.056Z",
     "postIds": [
       "urn:li:share:7532113198687309824",
       "urn:li:share:7534215102330400768",
       "urn:li:share:7534477645267329024",
-      "urn:li:share:7534941196364775424"
+      "urn:li:share:7534941196364775424",
+      "urn:li:share:7536079457632215040"
     ]
   },
   {
@@ -238,12 +242,13 @@
       "TypeScript component props",
       "Tailwind design systems"
     ],
-    "lastDemonstratedDate": "2026-12-05T11:26:14.254Z",
+    "lastDemonstratedDate": "2026-12-08T14:49:17.056Z",
     "postIds": [
       "urn:li:share:7532113198687309824",
       "urn:li:share:7534215102330400768",
       "urn:li:share:7534477645267329024",
-      "urn:li:share:7534941196364775424"
+      "urn:li:share:7534941196364775424",
+      "urn:li:share:7536079457632215040"
     ]
   },
   {
@@ -270,11 +275,12 @@
       "Preventing LLM math hallucinations",
       "MCP tool schemas"
     ],
-    "lastDemonstratedDate": "2026-12-05T11:26:14.255Z",
+    "lastDemonstratedDate": "2026-12-08T14:49:17.057Z",
     "postIds": [
       "urn:li:share:7532113198687309824",
       "urn:li:share:7534215102330400768",
-      "urn:li:share:7534941196364775424"
+      "urn:li:share:7534941196364775424",
+      "urn:li:share:7536079457632215040"
     ]
   }
 ]

@@ -1,5 +1,38 @@
 [
   {
+    "id": "urn:li:share:7536079457632215040",
+    "title": "Standardizing Tool Calling Across AI Agent Swarms with Model Context Protocol (MCP)",
+    "platform": "LINKEDIN",
+    "category": "Agentic AI",
+    "framework": "MCP",
+    "supportingTech": [
+      "TypeScript",
+      "Node.js",
+      "Agentic AI",
+      "AI Agents",
+      "MCP"
+    ],
+    "keywords": [
+      "Model Context Protocol",
+      "MCP",
+      "AI Agents",
+      "Agentic AI",
+      "TypeScript"
+    ],
+    "hook": "Why custom API tool connectors broke agent workflows and how standardizing on MCP servers simplified tool integration.\n\nOutcome: Zero-human scheduled publishing with automated multi-gate validation.",
+    "fullText": "Why custom API tool connectors broke agent workflows and how standardizing on MCP servers simplified tool integration.\n\nOutcome: Zero-human scheduled publishing with automated multi-gate validation.\n\nConnecting AI agents cleanly to external APIs, databases, and developer tools without bespoke wrappers.\n\nEvery third-party tool API required a custom parser and schema wrapper that broke with prompt drift.\n\nKey takeaways:\n\n• What changed: Standardized MCP tool servers with unified JSON-RPC discovery and validation\n\n• Impact: Zero-human scheduled publishing with automated multi-gate validation\n\n• Trade-off: Added operational overhead in exchange for fault isolation\n\nRule of thumb: Decoupling tool execution from the prompt runner stops schema drift and eliminates brittle API glue code\n\nHow do you handle this MCP failure mode when downstream services stall?\n\n#FullStackDeveloper #NodeJS #AIAgents #AIEngineering #SoftwareEngineering",
+    "publishedAt": "2026-12-08T14:49:17.053Z",
+    "engagementMetrics": {
+      "impressions": 276,
+      "reactions": 33,
+      "comments": 5,
+      "shares": 5,
+      "saves": 3,
+      "profileVisits": 9,
+      "followersGained": 5
+    }
+  },
+  {
     "id": "urn:li:share:7534941196364775424",
     "title": "Browser-Native Voice Interviews Using Web Speech API & Structured Gemini Scoring",
     "platform": "LINKEDIN",
