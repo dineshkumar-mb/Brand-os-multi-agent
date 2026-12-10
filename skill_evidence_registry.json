@@ -23,12 +23,13 @@
       "React re-render optimization",
       "Modular UI architecture"
     ],
-    "lastDemonstratedDate": "2026-12-05T11:26:14.254Z",
+    "lastDemonstratedDate": "2026-12-10T11:36:47.862Z",
     "postIds": [
       "urn:li:share:7532113198687309824",
       "urn:li:share:7534215102330400768",
       "urn:li:share:7534477645267329024",
-      "urn:li:share:7534941196364775424"
+      "urn:li:share:7534941196364775424",
+      "urn:li:share:7536755792646103041"
     ]
   },
   {
@@ -55,13 +56,14 @@
       "Webhook idempotency",
       "API proxy security"
     ],
-    "lastDemonstratedDate": "2026-12-08T14:49:17.056Z",
+    "lastDemonstratedDate": "2026-12-10T11:36:47.863Z",
     "postIds": [
       "urn:li:share:7532113198687309824",
       "urn:li:share:7534215102330400768",
       "urn:li:share:7534477645267329024",
       "urn:li:share:7534941196364775424",
-      "urn:li:share:7536079457632215040"
+      "urn:li:share:7536079457632215040",
+      "urn:li:share:7536755792646103041"
     ]
   },
   {
@@ -88,12 +90,13 @@
       "LLM failover routing",
       "Prompt drift mitigation"
     ],
-    "lastDemonstratedDate": "2026-12-08T14:49:17.057Z",
+    "lastDemonstratedDate": "2026-12-10T11:36:47.863Z",
     "postIds": [
       "urn:li:share:7532113198687309824",
       "urn:li:share:7534215102330400768",
       "urn:li:share:7534941196364775424",
-      "urn:li:share:7536079457632215040"
+      "urn:li:share:7536079457632215040",
+      "urn:li:share:7536755792646103041"
     ]
   },
   {
@@ -176,13 +179,14 @@
       "Browser-native APIs vs cloud APIs",
       "GitHub Actions automation"
     ],
-    "lastDemonstratedDate": "2026-12-08T14:49:17.056Z",
+    "lastDemonstratedDate": "2026-12-10T11:36:47.863Z",
     "postIds": [
       "urn:li:share:7532113198687309824",
       "urn:li:share:7534215102330400768",
       "urn:li:share:7534477645267329024",
       "urn:li:share:7534941196364775424",
-      "urn:li:share:7536079457632215040"
+      "urn:li:share:7536079457632215040",
+      "urn:li:share:7536755792646103041"
     ]
   },
   {
@@ -209,13 +213,14 @@
       "Multi-tenant data isolation",
       "Payment webhook security"
     ],
-    "lastDemonstratedDate": "2026-12-08T14:49:17.056Z",
+    "lastDemonstratedDate": "2026-12-10T11:36:47.863Z",
     "postIds": [
       "urn:li:share:7532113198687309824",
       "urn:li:share:7534215102330400768",
       "urn:li:share:7534477645267329024",
       "urn:li:share:7534941196364775424",
-      "urn:li:share:7536079457632215040"
+      "urn:li:share:7536079457632215040",
+      "urn:li:share:7536755792646103041"
     ]
   },
   {
@@ -242,13 +247,14 @@
       "TypeScript component props",
       "Tailwind design systems"
     ],
-    "lastDemonstratedDate": "2026-12-08T14:49:17.056Z",
+    "lastDemonstratedDate": "2026-12-10T11:36:47.863Z",
     "postIds": [
       "urn:li:share:7532113198687309824",
       "urn:li:share:7534215102330400768",
       "urn:li:share:7534477645267329024",
       "urn:li:share:7534941196364775424",
-      "urn:li:share:7536079457632215040"
+      "urn:li:share:7536079457632215040",
+      "urn:li:share:7536755792646103041"
     ]
   },
   {
@@ -275,12 +281,13 @@
       "Preventing LLM math hallucinations",
       "MCP tool schemas"
     ],
-    "lastDemonstratedDate": "2026-12-08T14:49:17.057Z",
+    "lastDemonstratedDate": "2026-12-10T11:36:47.863Z",
     "postIds": [
       "urn:li:share:7532113198687309824",
       "urn:li:share:7534215102330400768",
       "urn:li:share:7534941196364775424",
-      "urn:li:share:7536079457632215040"
+      "urn:li:share:7536079457632215040",
+      "urn:li:share:7536755792646103041"
     ]
   }
 ]

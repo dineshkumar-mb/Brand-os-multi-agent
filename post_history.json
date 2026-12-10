@@ -1,5 +1,39 @@
 [
   {
+    "id": "urn:li:share:7536755792646103041",
+    "title": "Giving 17 Autonomous AI Agents Live Socket.io Execution Traces & Human Approval",
+    "platform": "LINKEDIN",
+    "category": "Agentic AI",
+    "framework": "Node.js",
+    "supportingTech": [
+      "React 19",
+      "TypeScript",
+      "Node.js",
+      "Express",
+      "Socket.io",
+      "TanStack Query"
+    ],
+    "keywords": [
+      "AI Agents",
+      "Socket.io",
+      "TypeScript",
+      "React 19",
+      "Agentic AI"
+    ],
+    "hook": "Black-box AI workflows fail user trust.\n\nstreaming live Socket.io traces with RiskGate approval checkpoints made a 17-agent runtime observable.",
+    "fullText": "Black-box AI workflows fail user trust.\n\nstreaming live Socket.io traces with RiskGate approval checkpoints made a 17-agent runtime observable.\n\nMulti-agent workflows gave users zero live visibility and risked executing unreviewed external actions.\n\nKey takeaways:\n\n• What changed: Streamed step-level execution telemetry via Socket.io and added a RiskGate human-in-the-loop approval center\n\n• Impact: Real-time Socket.io execution observability across 17 agents with evidence-grounded validation\n\n• Trade-off: Added operational overhead in exchange for fault isolation\n\nRule of thumb: Keeping boundaries explicit in Agentic AI prevents small integration shortcuts from becoming production bottlenecks\n\nHow does your team handle the Node.js trade-off under production load?\n\n#FullStackDeveloper #AIAgents #AIEngineering #SoftwareEngineering",
+    "publishedAt": "2026-12-10T11:36:47.860Z",
+    "engagementMetrics": {
+      "impressions": 180,
+      "reactions": 20,
+      "comments": 5,
+      "shares": 3,
+      "saves": 2,
+      "profileVisits": 8,
+      "followersGained": 5
+    }
+  },
+  {
     "id": "urn:li:share:7536079457632215040",
     "title": "Standardizing Tool Calling Across AI Agent Swarms with Model Context Protocol (MCP)",
     "platform": "LINKEDIN",
