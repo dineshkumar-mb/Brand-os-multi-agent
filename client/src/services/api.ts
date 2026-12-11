@@ -66,6 +66,13 @@ export class ApiClient {
     return await response.json();
   }
 
+  public draftLinkedInReplies(input: { postUrl: string; postContext: string; comments: string[] }) {
+    return this.request<{
+      postUrl: string;
+      items: Array<{ id: number; comment: string; draft: string | null; skipReason: string | null }>;
+    }>("/linkedin/reply-drafts", { method: "POST", body: JSON.stringify(input) });
+  }
+
   public async login(email: string, password: string): Promise<{ token: string; user: any; message?: string }> {
     const data = await this.request("/auth/login", {
       method: "POST",

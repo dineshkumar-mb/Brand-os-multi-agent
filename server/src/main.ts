@@ -25,6 +25,7 @@ import { gatewayController } from "./controllers/gateway.controller";
 import { agentsController } from "./controllers/agents.controller";
 import { trendsController } from "./controllers/trends.controller";
 import { researchController } from "./controllers/research.controller";
+import { createLinkedInReplyDrafts } from "./controllers/linkedin-replies.controller";
 import { contentController } from "./controllers/content.controller";
 import { publishController } from "./controllers/publish.controller";
 import { analyticsController } from "./controllers/analytics.controller";
@@ -119,6 +120,7 @@ app.post("/api/v1/trends/generate", (req, res) => trendsController.generateCusto
 app.post("/api/v1/research", (req, res) => researchController.conductResearch(req, res));
 
 // Content Routes
+app.post("/api/v1/linkedin/reply-drafts", authMiddleware as any, (req, res) => createLinkedInReplyDrafts(req, res));
 app.get("/api/v1/posts", (req, res) => contentController.getPosts(req, res));
 app.get("/api/v1/articles", (req, res) => contentController.getArticles(req, res));
 

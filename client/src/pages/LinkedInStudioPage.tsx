@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { ThumbsUp, MessageSquare, Share2, Sparkles, Send, Layers, CheckCircle2, Loader2, Save, Zap, Flame, Image as ImageIcon, Linkedin, FileText, Eye, RefreshCw, Sliders } from "lucide-react";
 import { api } from "../services/api";
+import { LinkedInReplyInbox } from "../components/LinkedInReplyInbox";
 import { useAuth } from "../context/AuthContext";
 
 export const LinkedInStudioPage: React.FC = () => {
@@ -118,6 +119,7 @@ export const LinkedInStudioPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
+      <LinkedInReplyInbox />
       {notification && (
         <div className="p-3.5 rounded-xl bg-indigo-950/70 border border-indigo-500/40 text-indigo-200 text-xs font-semibold flex items-center justify-between shadow-lg backdrop-blur-md transition-all">
           <div className="flex items-center gap-2">
