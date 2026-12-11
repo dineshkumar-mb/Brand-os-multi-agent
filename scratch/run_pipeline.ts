@@ -10,6 +10,10 @@ import { notificationService, automationTracker } from "../packages/shared/src/n
 
 import { preflightService } from "../packages/preflight/src/index";
 import { prisma } from "../packages/database/src/index";
+const { acquirePublishClaim, claimPath } = require("./publish-claim.cjs");
+let claimAttempted = false;
+let publishStarted = false;
+let linkedInConfirmed = false;
 
 export enum PublishMode {
   LIVE = "LIVE",
@@ -90,6 +94,11 @@ function checkIdempotency(postText: string, topicTitle?: string): { isDuplicate:
     } catch {
       // Ignore cache parse errors
     }
+  }
+
+  if (process.env.GITHUB_ACTIONS === "true" && process.env.PUBLISH_MODE === "LIVE" &&
+      fs.existsSync(path.resolve(__dirname, "..", claimPath(dateKey)))) {
+    return { isDuplicate: true, reason: `Publishing already claimed for ${dateKey}. Check the earlier run and LinkedIn before retrying.`, hash, dateKey };
   }
 
   // Persistent Git-backed history guard (prevents duplicates across stateless CI runners)
@@ -427,6 +436,15 @@ async function main() {
   // Stage 4: Publish to LinkedIn Platform (Primary Target - Failures are Fatal)
   logStructured("INFO", "publisher", `Dispatching post to LinkedIn Publisher in [${mode}] mode...`, { pipelineId });
 
+  if (mode === PublishMode.LIVE && process.env.GITHUB_ACTIONS === "true") {
+    // If the date changed while generating, abort instead of claiming a stale day.
+    if (idempotency.dateKey !== new Date().toISOString().slice(0, 10)) {
+      throw new Error("UTC date changed during generation; a fresh run is required.");
+    }
+    claimAttempted = true;
+    acquirePublishClaim({ cwd: path.resolve(__dirname, ".."), day: idempotency.dateKey, pipelineId });
+  }
+
   let publishResult;
   try {
     if (executionRecord) {
@@ -436,6 +454,7 @@ async function main() {
       }).catch(() => executionRecord);
     }
 
+    publishStarted = mode !== PublishMode.SIMULATION;
     publishResult = await publisherService.publish(Platform.LINKEDIN, swarmResult.linkedInPost, { mode: mode as any });
     
     // Explicit Validation of LinkedIn Response
@@ -463,11 +482,17 @@ async function main() {
   }
 
   // Record idempotency state on successful primary publish
-  recordPublishedState(idempotency.dateKey, idempotency.hash, publishResult.externalId);
+  linkedInConfirmed = publishResult.mode === "LIVE";
+  if (linkedInConfirmed) {
+    writeGitHubOutput("published", "true");
+    writeGitHubOutput("linkedin_url", publishResult.url);
+    writeGitHubOutput("receipt_path", `scratch/.state/published_${idempotency.dateKey}.json`);
+    recordPublishedState(idempotency.dateKey, idempotency.hash, publishResult.externalId);
+  }
 
   // Stage 4.1: Record Published Post into Permanent Post History
   try {
-    postHistoryTracker.addPublishedPost({
+    if (linkedInConfirmed) postHistoryTracker.addPublishedPost({
       id: publishResult.externalId || `urn:li:share:${Date.now()}`,
       title: swarmResult.topic.title,
       platform: Platform.LINKEDIN,
@@ -487,7 +512,7 @@ async function main() {
       ...(swarmResult.topic.keywords || []),
     ].filter(Boolean)));
     for (const sk of skillsToRecord) {
-      skillEvidenceRegistry.recordSkillDemonstration(sk, postUrn);
+      if (linkedInConfirmed) skillEvidenceRegistry.recordSkillDemonstration(sk, postUrn);
     }
     logStructured("INFO", "post_history", "Published post recorded into post_history.json and skill_evidence_registry.json successfully", { pipelineId });
   } catch (histErr: any) {
@@ -642,7 +667,7 @@ ${mediumPublishResult ? `- **Medium Article URL**: [View Medium Article](${mediu
   console.log(`Estimated Cost: $${costUsd.toFixed(5)}`);
   console.log("==========================================================");
   writeGitHubOutput("status", "success");
-  writeGitHubOutput("published", "true");
+  writeGitHubOutput("published", String(linkedInConfirmed));
   writeGitHubOutput("topic", swarmResult.topic.title);
   writeGitHubOutput("linkedin_url", publishResult.url);
 
@@ -676,8 +701,16 @@ main().catch(async (err) => {
   logStructured("ERROR", "fatal", `Pipeline failed with error: ${err.message}`, { stack: err.stack });
   console.error("\n❌ Pipeline failed with error:", err.message);
   writeGitHubOutput("status", "failure");
-  writeGitHubOutput("published", "false");
+  writeGitHubOutput("published", String(linkedInConfirmed));
+  if (publishStarted) {
+    writeGitHubOutput("publish_attempted", "true");
+    writeGitHubStepSummary(linkedInConfirmed
+      ? "LinkedIn already published. Recover post history; do not publish again."
+      : "LinkedIn outcome needs verification. Check activity before retrying.");
+    process.exit(43); // Never retry a potentially completed external write.
+  }
   writeGitHubOutput("error", err.message);
+  if (claimAttempted) process.exit(43);
 
   await notificationService.sendAutomationNotification({
     title: "Daily Swarm Pipeline Encountered Error",

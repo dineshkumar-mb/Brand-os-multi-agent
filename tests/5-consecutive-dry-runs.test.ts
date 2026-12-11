@@ -1,12 +1,11 @@
 import { describe, it, expect } from "vitest";
 import { agentOrchestrator } from "../packages/agents/src/index";
-import { postHistoryTracker } from "../packages/analytics/src/index";
+import { makeTestHistory } from "./fixtures/test-history";
 import { Platform } from "../packages/shared/src/index";
 
 describe("5 Consecutive Daily Content Intelligence Pipeline Runs", () => {
   it("should run 5 consecutive daily posts without repeating topics, frameworks, or visual concepts", async () => {
-    // Reset history
-    postHistoryTracker.clearHistory?.();
+    const history = makeTestHistory();
 
     const runs: any[] = [];
 
@@ -15,16 +14,16 @@ describe("5 Consecutive Daily Content Intelligence Pipeline Runs", () => {
       console.log(`EXECUTING DRY-RUN DAY ${day} OF 5`);
       console.log(`==================================================`);
 
-      const currentHistory = postHistoryTracker.getHistory();
+      const currentHistory = history.records.slice();
 
       const res = await agentOrchestrator.executePipeline({
-        autoPublish: true,
+        autoPublish: false,
         pipelineId: `dry_run_day_${day}`,
         historicalPosts: currentHistory,
       });
 
       if (res.status === "POST_READY" && res.topic && res.topic.title && !currentHistory.some((h) => h.title === res.topic.title)) {
-        postHistoryTracker.addPublishedPost({
+        history.add({
           id: `dry_post_${day}`,
           title: res.topic.title,
           platform: Platform.LINKEDIN,

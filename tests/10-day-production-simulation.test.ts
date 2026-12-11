@@ -1,10 +1,10 @@
 import { describe, it, expect } from "vitest";
 import { agentOrchestrator } from "../packages/agents/src/index";
-import { postHistoryTracker } from "../packages/analytics/src/index";
+import { makeTestHistory } from "./fixtures/test-history";
 
 describe("10-Day Production Simulation Test", () => {
   it("should run 10 consecutive simulated daily pipeline runs without repeating topics, hooks, or visual styles", async () => {
-    postHistoryTracker.clearHistory?.();
+    const history = makeTestHistory();
 
     const runs: any[] = [];
     const titles: string[] = [];
@@ -14,10 +14,10 @@ describe("10-Day Production Simulation Test", () => {
       console.log(`SIMULATING PRODUCTION DAY ${day} OF 10`);
       console.log(`==================================================`);
 
-      const currentHistory = postHistoryTracker.getHistory();
+      const currentHistory = history.records.slice();
 
       const res = await agentOrchestrator.executePipeline({
-        autoPublish: true,
+        autoPublish: false,
         pipelineId: `sim_day_${day}`,
         historicalPosts: currentHistory,
         allowFallbackProject: true,
@@ -36,7 +36,7 @@ describe("10-Day Production Simulation Test", () => {
         expect(topic.title).not.toMatch(/^Dev\.to:/i);
 
         if (!currentHistory.some((h) => h.title === topic.title)) {
-          postHistoryTracker.addPublishedPost({
+          history.add({
             id: `sim_post_${day}`,
             title: topic.title,
             category: topic.category,

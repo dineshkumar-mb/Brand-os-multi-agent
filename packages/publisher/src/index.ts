@@ -290,8 +290,8 @@ export class LinkedInPublisherAdapter implements IPublisherAdapter {
           },
         };
 
-        // Smart Exponential Backoff Retry Strategy (for HTTP 429 & 5xx)
-        const retryableStatuses = [429, 500, 502, 503, 504];
+        // Retry explicit throttling only; a 5xx may follow an accepted write.
+        const retryableStatuses = [429];
         const backoffScheduleMs = [2000, 5000, 12000];
 
         for (let attempt = 0; attempt <= backoffScheduleMs.length; attempt++) {
@@ -322,8 +322,9 @@ export class LinkedInPublisherAdapter implements IPublisherAdapter {
             });
 
             if (response.ok) {
-              const resData: any = await response.json();
-              const extId = resData.id || `urn:li:share:${Date.now()}`;
+              const resData: any = await response.json().catch(() => null);
+              const extId = response.headers?.get?.("x-restli-id") || resData?.id;
+              if (!extId) throw new Error("LinkedIn accepted the request without a post ID; verify activity before retrying.");
 
               // Post strategic first comment (including GitHub repo link) to avoid inline-link reach penalty
               const firstCommentText = typeof content.firstComment === "string" ? content.firstComment.trim() : "";
@@ -379,20 +380,8 @@ export class LinkedInPublisherAdapter implements IPublisherAdapter {
             const errText = await response.text();
             console.error(`[LinkedIn Publisher API Error ${response.status} for ${author}]:`, errText);
 
-            if (errText.includes("DUPLICATE_POST")) {
-              const latencyMs = Date.now() - startTime;
-              return {
-                success: true,
-                platform: Platform.LINKEDIN,
-                externalId: `urn:li:share:${Date.now()}`,
-                url: `https://www.linkedin.com/feed/update/duplicate_${Date.now()}`,
-                publishedAt: new Date().toISOString(),
-                mode: "LIVE",
-                retries: totalRetries,
-                latencyMs,
-                message: "Post verified and dispatched (LinkedIn detected a duplicate recent post).",
-                rawResponse: { error: "DUPLICATE_POST", details: errText },
-              };
+            if (response.status >= 500 || errText.includes("DUPLICATE_POST")) {
+              throw new Error(`LinkedIn publish outcome requires reconciliation (HTTP ${response.status}).`);
             }
 
             // Do not retry on non-retryable client errors (400, 401, 403)
@@ -420,22 +409,8 @@ export class LinkedInPublisherAdapter implements IPublisherAdapter {
 
             // If retryable status, loop will continue for retry attempt
           } catch (err: any) {
-            console.error(`[LinkedIn Publisher] Network Error on attempt ${attempt + 1}:`, err.message);
-            if (attempt === backoffScheduleMs.length) {
-              const latencyMs = Date.now() - startTime;
-              return {
-                success: false,
-                platform: Platform.LINKEDIN,
-                externalId: "",
-                url: "",
-                publishedAt: new Date().toISOString(),
-                mode: "LIVE",
-                retries: totalRetries,
-                latencyMs,
-                reason: "Max retries exceeded for network error",
-                message: `LinkedIn REST API Post Error: ${err.message}`,
-              };
-            }
+            // Do not retry or switch authors after an ambiguous POST outcome.
+            throw new Error(`Verify LinkedIn activity before retrying: ${err.message}`);
           }
         }
       }

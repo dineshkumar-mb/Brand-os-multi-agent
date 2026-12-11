@@ -1,3 +1,4 @@
+import { mayAutoPublish } from "./publish-safety";
 import {
   AgentEvent,
   AgentType,
@@ -338,12 +339,10 @@ export class AgentOrchestrator {
     allowFallbackProject?: boolean;
   } = {}): Promise<DailyGenerationResult> {
     const pipelineId = options.pipelineId || `pl_${Math.random().toString(36).substring(2, 11)}`;
-    const autoPublish = options.autoPublish !== false;
+    const autoPublish = mayAutoPublish(options.autoPublish !== false);
     const requestedMode = options.publishMode || PublishMode.AUTO;
     const allowFallbackProject = options.allowFallbackProject !== false;
-    const history = options.historicalPosts && options.historicalPosts.length > 0 
-      ? options.historicalPosts 
-      : postHistoryTracker.getHistory();
+    const history = options.historicalPosts ?? postHistoryTracker.getHistory();
 
     console.log(`[Pipeline ID: ${pipelineId}] === Starting 5-Layer Intelligence Architecture Pipeline ===`);
 
@@ -724,7 +723,7 @@ export class AgentOrchestrator {
 
     // Publish if autoPublish enabled
     let publishResult = null;
-    if (autoPublish) {
+    if (mayAutoPublish(autoPublish)) {
       const pubRes = await this.publisherAgent.publishContent(linkedInPost, devToArticle, { mode: requestedMode }, pipelineId);
       publishResult = pubRes.data.linkedInResult;
 
@@ -1003,7 +1002,7 @@ export class AgentOrchestrator {
     );
 
     let publishResult = null;
-    if (autoPublish) {
+    if (mayAutoPublish(autoPublish)) {
       const pubRes = await this.publisherAgent.publishContent(linkedInPost, devToArticle, { mode: requestedMode }, pipelineId);
       publishResult = pubRes.data.linkedInResult;
 

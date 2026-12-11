@@ -164,8 +164,12 @@ jobs:
           WAIT_SECONDS=30
           REASON="Generic transient failure - will retry after ${WAIT_SECONDS}s"
 
+          if [ "$FAILED_STEP" = "Commit and Push Updated Post History" ]; then
+            STRATEGY="HISTORY_ONLY"
+            WAIT_SECONDS=0
+            REASON="Recover the existing LinkedIn receipt and history without publishing again."
           # Auth / token errors (Critical: non-recoverable via auto-retry)
-          if echo "$DIAGNOSTIC_CONTENT" | grep -qi "401\|403\|unauthorized\|forbidden\|invalid.*token\|token.*invalid\|EXPIRED_ACCESS_TOKEN\|MissingAccessTokenError\|ACCESS_DENIED\|Not enough permissions"; then
+          elif echo "$DIAGNOSTIC_CONTENT" | grep -qi "401\|403\|unauthorized\|forbidden\|invalid.*token\|token.*invalid\|EXPIRED_ACCESS_TOKEN\|MissingAccessTokenError\|ACCESS_DENIED\|Not enough permissions"; then
             STRATEGY="AUTH_ERROR"
             WAIT_SECONDS=0
             REASON="Authentication/authorization error detected. Requires manual credential update in GitHub Secrets."
@@ -232,7 +236,8 @@ jobs:
       - name: Abort on Non-Recoverable Error
         if: |
           steps.diagnose.outputs.strategy == 'AUTH_ERROR' ||
-          steps.diagnose.outputs.strategy == 'BUILD_ERROR'
+          steps.diagnose.outputs.strategy == 'BUILD_ERROR' ||
+          steps.diagnose.outputs.strategy == 'HISTORY_ONLY'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -260,7 +265,8 @@ jobs:
           steps.gate.outputs.should_heal == 'true' &&
           steps.already-published.outputs.already_published == 'false' &&
           steps.diagnose.outputs.strategy != 'AUTH_ERROR' &&
-          steps.diagnose.outputs.strategy != 'BUILD_ERROR'
+          steps.diagnose.outputs.strategy != 'BUILD_ERROR' &&
+          steps.diagnose.outputs.strategy != 'HISTORY_ONLY'
         run: |
           WAIT="${{ steps.diagnose.outputs.wait_seconds }}"
           REASON="${{ steps.diagnose.outputs.reason }}"
@@ -278,7 +284,8 @@ jobs:
           steps.gate.outputs.should_heal == 'true' &&
           steps.already-published.outputs.already_published == 'false' &&
           steps.diagnose.outputs.strategy != 'AUTH_ERROR' &&
-          steps.diagnose.outputs.strategy != 'BUILD_ERROR'
+          steps.diagnose.outputs.strategy != 'BUILD_ERROR' &&
+          steps.diagnose.outputs.strategy != 'HISTORY_ONLY'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}

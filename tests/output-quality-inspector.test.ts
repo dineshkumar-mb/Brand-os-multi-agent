@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { agentOrchestrator } from "../packages/agents/src/index";
-import { postHistoryTracker } from "../packages/analytics/src/index";
+import { makeTestHistory } from "./fixtures/test-history";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ACCEPTANCE CRITERIA CONSTANTS
@@ -111,7 +111,7 @@ function containsConcreteDataPoint(text: string): boolean {
 
 describe("Output Quality Inspector — Acceptance Criteria Verification", () => {
   it("should generate 10 posts, all passing acceptance criteria for title, hooks, tradeoffs, clichés, visual diversity, and format diversity", async () => {
-    postHistoryTracker.clearHistory?.();
+    const history = makeTestHistory();
 
     const posts: Array<{
       day: number;
@@ -125,10 +125,10 @@ describe("Output Quality Inspector — Acceptance Criteria Verification", () => 
     }> = [];
 
     for (let day = 1; day <= 10; day++) {
-      const currentHistory = postHistoryTracker.getHistory();
+      const currentHistory = history.records.slice();
 
       const res = await agentOrchestrator.executePipeline({
-        autoPublish: true,
+        autoPublish: false,
         pipelineId: `inspector_day_${day}`,
         historicalPosts: currentHistory,
       });
@@ -149,7 +149,7 @@ describe("Output Quality Inspector — Acceptance Criteria Verification", () => 
 
         const topic = res.topic;
         if (topic?.title && !currentHistory.some((h) => h.title === topic.title)) {
-          postHistoryTracker.addPublishedPost({
+          history.add({
             id: `inspector_post_${day}`,
             title: topic.title,
             category: topic.category,
@@ -174,7 +174,7 @@ describe("Output Quality Inspector — Acceptance Criteria Verification", () => 
         // doesn't re-select the same failing candidate on Day N+1, N+2, etc.
         // A topic that failed quality gates should not be retried the next day.
         if (res.topic?.title && !currentHistory.some((h) => h.title === res.topic!.title)) {
-          postHistoryTracker.addPublishedPost({
+          history.add({
             id: `inspector_attempted_${day}`,
             title: res.topic.title,
             category: res.topic.category,

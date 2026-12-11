@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { LinkedInPublisherAdapter, MissingAccessTokenError, MediumPublisherAdapter } from "../index";
 import { Platform } from "@brand-os/shared";
 
@@ -7,8 +7,17 @@ describe("Publisher Adaptors & Failover Tests", () => {
 
   beforeEach(() => {
     process.env = { ...originalEnv };
+    delete process.env.LINKEDIN_ACCESS_TOKEN;
+    delete process.env.LINKEDIN_ORGANIZATION_ID;
+    delete process.env.LINKEDIN_PERSON_URN;
+    delete process.env.MEDIUM_INTEGRATION_TOKEN;
     vi.resetModules();
     vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    process.env = originalEnv;
+    vi.unstubAllGlobals();
   });
 
   it("should throw MissingAccessTokenError in LinkedIn LIVE mode when credentials are missing", async () => {
@@ -39,7 +48,7 @@ describe("Publisher Adaptors & Failover Tests", () => {
       }
       return { ok: true, json: async () => ({}) };
     });
-    global.fetch = mockFetch;
+    vi.stubGlobal("fetch", mockFetch);
 
     const adapter = new LinkedInPublisherAdapter();
     const result = await adapter.publishPost({ title: "My Tech Post", fullText: "Short body here..." }, { mode: "LIVE" as any });
@@ -48,6 +57,37 @@ describe("Publisher Adaptors & Failover Tests", () => {
     expect(result.externalId).toBe("urn:li:ugcPost:888777666");
     expect(result.url).toBe("https://www.linkedin.com/feed/update/urn:li:ugcPost:888777666");
     expect(result.rawResponse).toEqual(mockResponsePayload);
+  });
+
+  it.each(["timeout", "502", "missing-id"] as const)(
+    "should not make a second LinkedIn POST for an ambiguous %s",
+    async (failure) => {
+      process.env.LINKEDIN_ACCESS_TOKEN = "dummy-test-token";
+      process.env.LINKEDIN_PERSON_URN = "urn:li:person:test";
+      process.env.LINKEDIN_ORGANIZATION_ID = "fallback-org";
+      const post = vi.fn(async () => {
+        if (failure === "timeout") throw new Error("response lost");
+        if (failure === "502") return new Response("bad gateway", { status: 502 });
+        return new Response(null, { status: 201 });
+      });
+      vi.stubGlobal("fetch", vi.fn(async (_url: string, options?: RequestInit) =>
+        options?.method === "POST" ? post() : Response.json({ sub: "test" })));
+      await expect(new LinkedInPublisherAdapter().publishPost({ title: "Test" }, { mode: "LIVE" as any }))
+        .rejects.toThrow("Verify LinkedIn activity before retrying");
+      expect(post).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("uses the receipt header even if the response body is empty", async () => {
+    process.env.LINKEDIN_ACCESS_TOKEN = "dummy-test-token";
+    process.env.LINKEDIN_PERSON_URN = "urn:li:person:test";
+    const id = "urn:li:share:12345";
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, options?: RequestInit) =>
+      options?.method === "POST"
+        ? new Response(null, { status: 201, headers: { "x-restli-id": id } })
+        : Response.json({ sub: "test" })));
+    const result = await new LinkedInPublisherAdapter().publishPost({ title: "Test" }, { mode: "LIVE" as any });
+    expect(result.externalId).toBe(id);
   });
 
   it("should gracefully trigger retries on 500 status code for Medium publishing", async () => {
@@ -70,7 +110,7 @@ describe("Publisher Adaptors & Failover Tests", () => {
       }
       return { ok: true };
     });
-    global.fetch = mockFetch;
+    vi.stubGlobal("fetch", mockFetch);
 
     const adapter = new MediumPublisherAdapter();
     const result = await adapter.publishPost({ title: "My Medium Article", fullMarkdown: "Technical description" }, { mode: "LIVE" as any });

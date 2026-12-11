@@ -125,7 +125,7 @@ jobs:
           echo "decision_reason=$DECISION_REASON" >> $GITHUB_OUTPUT
           echo "latest_failed_id=$LATEST_FAILED_ID" >> $GITHUB_OUTPUT
 
-      - name: Diagnose Failed Run for Authentication Errors
+      - name: Check whether a failed run should be retried
         id: check-auth-error
         if: |
           steps.check-day.outputs.is_scheduled_day == 'true' &&
@@ -142,6 +142,23 @@ jobs:
             -H "Authorization: Bearer $GH_TOKEN" \
             -H "Accept: application/vnd.github.v3+json" \
             "https://api.github.com/repos/$REPO/actions/runs/$FAILED_RUN_ID/jobs")
+
+          # A successful publish step followed by failed history writeback is
+          # not a failed post; the receipt is already available for recovery.
+          HISTORY_FAILED=$(printf '%s' "$JOBS" | python3 -c '
+          import json, sys
+          jobs = json.load(sys.stdin)["jobs"]
+          print(str(any(
+              step.get("name") == "Commit and Push Updated Post History"
+              and step.get("conclusion") == "failure"
+              for job in jobs for step in job.get("steps", [])
+          )).lower())
+          ')
+          echo "history_failed=$HISTORY_FAILED" >> "$GITHUB_OUTPUT"
+          if [ "$HISTORY_FAILED" = "true" ]; then
+            echo "::warning::Publish completed; recover history without publishing again."
+            exit 0
+          fi
 
           FAILED_JOB_ID=$(echo "$JOBS" | python3 -c "
           import sys, json
@@ -173,7 +190,8 @@ jobs:
         if: |
           steps.check-day.outputs.is_scheduled_day == 'true' &&
           steps.check-runs.outputs.should_trigger == 'true' &&
-          steps.check-auth-error.outputs.is_auth_error != 'true'
+          (steps.check-runs.outputs.latest_failed_id == '' || steps.check-auth-error.outputs.is_auth_error == 'false') &&
+          steps.check-auth-error.outputs.history_failed != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
