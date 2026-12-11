@@ -31,8 +31,10 @@ export class HookEngine {
   private formatStoryAngleHook(storyAngle: string, quantifiableOutcome?: string): string {
     const cleanAngle = storyAngle.replace(/—/g, ". ").replace(/\s+/g, " ").trim();
     const parts = cleanAngle.split(/[.;]\s+/).filter(Boolean);
-    const line1 = parts[0] ? (parts[0].endsWith(".") ? parts[0] : `${parts[0]}.`) : cleanAngle;
-    const second = parts.slice(1).join(". ").trim() || (quantifiableOutcome ? `Outcome: ${quantifiableOutcome}` : "");
+    const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+    const line1 = parts[0] ? cap(parts[0].endsWith(".") ? parts[0] : `${parts[0]}.`) : cap(cleanAngle);
+    const secondRaw = parts.slice(1).join(". ").trim() || (quantifiableOutcome ? `Outcome: ${quantifiableOutcome}` : "");
+    const second = cap(secondRaw);
     return second ? `${line1}\n\n${second}` : line1;
   }
 
@@ -49,7 +51,8 @@ export class HookEngine {
   ): string {
     const techName = topic.framework || topic.category || topic.title;
     const cleanTitle = this.shortenTitle(topic.title, techName);
-    const storyAngle = (topic as any).storyAngle as string | undefined;
+    const rawStoryAngle = ((topic as any).storyAngle as string | undefined) || "";
+    const storyAngle = rawStoryAngle.includes(" ") && !/^[A-Z0-9_]+$/.test(rawStoryAngle.trim()) ? rawStoryAngle : undefined;
 
     // When a real portfolio/build storyAngle exists, lead with the concrete build tension
     // instead of generic boilerplate hooks, while keeping each StoryMode distinct.

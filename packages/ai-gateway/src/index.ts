@@ -531,9 +531,13 @@ export class AIGateway {
         request.prompt.match(/"lesson":\s*"([^"]+)"/i);
       const lessonText = insightMatch ? trimDot(insightMatch[1]) : `Explicit service boundary definitions prevent silent failure propagation in production systems.`;
 
-      // Extract tradeoffs
-      const tradeoffMatch = request.prompt.match(/Tradeoffs?:\s*([^\n]+)/i);
-      const tradeoffText = tradeoffMatch ? tradeoffMatch[1].trim() : `added operational overhead in exchange for fault isolation`;
+      // Extract tradeoffs (supports both "Tradeoffs:" and "Trade-offs:", prioritizing Sacrificed detail if present)
+      const tradeoffMatch = request.prompt.match(/Trade-?offs?:\s*([^\n]+)/i);
+      const rawTradeoff = tradeoffMatch ? tradeoffMatch[1].trim() : "";
+      const sacrificedMatch = rawTradeoff.match(/Sacrificed:\s*([^,\n]+)/i);
+      const tradeoffText = sacrificedMatch
+        ? sacrificedMatch[1].trim()
+        : (rawTradeoff && !/^Chosen:/i.test(rawTradeoff) ? rawTradeoff : `upfront setup complexity in exchange for cleaner failure isolation`);
 
       // Extract metrics from experience logs if present in prompt
       const metricsMatch = request.prompt.match(/(\d+%|\d+ms|\d+x|\$[\d,]+)/g);
@@ -778,6 +782,10 @@ export class AIGateway {
       const expOutcome = expMatch ? expMatch[2].trim() : null;
       const expDecisionMatch = request.prompt.match(/EXPERIENCE DECISION:\s*([^\n]+)/i);
       const expDecision = expDecisionMatch ? expDecisionMatch[1].trim() : null;
+      const expLessonMatch = request.prompt.match(/EXPERIENCE LESSON:\s*([^\n]+)/i);
+      const expLesson = expLessonMatch ? expLessonMatch[1].trim() : null;
+      const expTradeoffMatch = request.prompt.match(/EXPERIENCE TRADEOFF:\s*([^\n]+)/i);
+      const expTradeoff = expTradeoffMatch ? expTradeoffMatch[1].trim() : null;
 
       const summaryMatch = request.prompt.match(/RESEARCH SUMMARY:\s*([^\n]+)/i);
       const researchSummary = summaryMatch ? summaryMatch[1].trim() : "";
@@ -785,14 +793,16 @@ export class AIGateway {
       const tradeoffMatch = request.prompt.match(/PRIMARY TRADEOFF:\s*([^\n]+)/i);
       const tradeoffLine = tradeoffMatch ? tradeoffMatch[1].trim() : "";
       let chosenApproach = expDecision || "Explicit boundary decoupling";
-      let sacrificedApproach = "Day-1 setup speed";
+      let sacrificedApproach = expTradeoff || "Day-1 setup speed";
       if (tradeoffLine) {
         if (!expDecision) {
           const cM = tradeoffLine.match(/Chosen:\s*(.+?)(?:\s+vs\s+Sacrificed:|\s*\)|$)/i);
           if (cM && cM[1].trim()) chosenApproach = cM[1].trim();
         }
-        const sM = tradeoffLine.match(/Sacrificed:\s*(.+?)(?:\)\s*$|$)/i);
-        if (sM && sM[1].trim()) sacrificedApproach = sM[1].trim();
+        if (!expTradeoff) {
+          const sM = tradeoffLine.match(/Sacrificed:\s*(.+?)(?:\)\s*$|$)/i);
+          if (sM && sM[1].trim()) sacrificedApproach = sM[1].trim();
+        }
       }
 
       const hasRealExp = Boolean(expProblem && expOutcome);
@@ -1421,7 +1431,7 @@ export class AIGateway {
               evidence: ["Live project implementation & verification"],
             },
             insight: {
-              engineeringLesson: `Keeping boundaries explicit in ${category.replace(/\s*\([^)]*\)/g, "").trim() || "Full Stack Engineering"} prevents small integration shortcuts from becoming production bottlenecks.`,
+              engineeringLesson: expLesson || `Keeping boundaries explicit in ${category.replace(/\s*\([^)]*\)/g, "").trim() || "Full Stack Engineering"} prevents small integration shortcuts from becoming production bottlenecks.`,
               tradeoffs: [
                 `Chosen: ${chosenApproach}`,
                 `Sacrificed: ${sacrificedApproach}`,
