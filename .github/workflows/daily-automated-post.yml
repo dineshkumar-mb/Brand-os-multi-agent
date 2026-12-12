@@ -18,30 +18,6 @@ jobs:
     permissions:
       contents: write
 
-    services:
-      postgres:
-        image: postgres:15
-        env:
-          POSTGRES_DB: personal_brand_os
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-      redis:
-        image: redis:7
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-
     steps:
       - name: Checkout Codebase
         uses: actions/checkout@v4
@@ -57,7 +33,7 @@ jobs:
         with:
           version: 9
 
-      - name: Setup Node.js Environment
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -66,12 +42,37 @@ jobs:
       - name: Install Monorepo Dependencies
         run: pnpm install --no-frozen-lockfile
 
-      - name: Generate and Push Prisma Database Schema
+      - name: Verify Shared Production PostgreSQL Connectivity & Schema
         env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/personal_brand_os?schema=public
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          REDIS_URL: ${{ secrets.REDIS_URL }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
         run: |
+          if [ -z "${DATABASE_URL:-}" ]; then
+            echo "FATAL: DATABASE_URL secret is missing. Failing closed before publishing."
+            exit 1
+          fi
+          case "$DATABASE_URL" in
+            *localhost*|*127.0.0.1*)
+              echo "FATAL: Refusing localhost PostgreSQL connection in LIVE scheduled workflow."
+              exit 1
+              ;;
+          esac
           pnpm --filter @brand-os/database db:generate
-          pnpm --filter @brand-os/database db:push
+          pnpm exec node -e '
+            const { PrismaClient } = require("./packages/database/node_modules/@prisma/client");
+            const prisma = new PrismaClient();
+            (async () => {
+              await prisma.$queryRawUnsafe("SELECT 1");
+              await prisma.$queryRawUnsafe("SELECT \"publicationId\", \"leaseOwnerId\", \"leaseToken\", \"fencingVersion\" FROM \"publication_ledger\" LIMIT 1");
+              console.log("Shared production PostgreSQL connectivity and publication_ledger schema verified.");
+              await prisma.$disconnect();
+            })().catch(async (err) => {
+              console.error("FATAL: Authoritative PostgreSQL check failed (run migrate-production-db.yml first):", err.code || "DB_ERR");
+              await prisma.$disconnect().catch(() => {});
+              process.exit(1);
+            });
+          '
 
       - name: Build Monorepo Workspace Packages
         run: pnpm -r build
@@ -82,9 +83,9 @@ jobs:
           NODE_ENV: production
           PUBLISH_MODE: LIVE
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/personal_brand_os?schema=public
-          REDIS_URL: redis://localhost:6379
-          JWT_SECRET: default_github_action_secret_token
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          REDIS_URL: ${{ secrets.REDIS_URL }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
           NOTIFICATION_CHANNELS: "telegram"
 
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
@@ -116,13 +117,31 @@ jobs:
               EXIT_CODE=$?
               echo "Pipeline failed on attempt $ATTEMPT with exit code $EXIT_CODE"
               echo "::endgroup::"
-              if [ "$EXIT_CODE" -eq 42 ] || [ "$EXIT_CODE" -eq 43 ]; then
-                echo "Fatal or ambiguous publication outcome (exit code $EXIT_CODE) detected. Aborting retries immediately."
+              if [ "$EXIT_CODE" -eq 42 ] || [ "$EXIT_CODE" -eq 43 ] || [ "$EXIT_CODE" -eq 44 ]; then
+                echo "Fatal, lease-fenced, or ambiguous publication outcome (exit code $EXIT_CODE) detected. Aborting retries immediately."
                 break
               fi
-              LEDGER_BLOCKED=$(node -e 'const fs=require("fs"); try { const d=JSON.parse(fs.readFileSync("scratch/.state/publication_ledger.json","utf8")); const hit=(d.records||[]).some(r=>["PUBLISHED","PARTIALLY_COMPLETED","RECONCILIATION_REQUIRED","UNKNOWN_OUTCOME"].includes(r.publicationStatus) && r.createdAt?.slice(0,10)===new Date().toISOString().slice(0,10)); console.log(hit?"true":"false"); } catch { console.log("false"); }')
+              LEDGER_BLOCKED=$(pnpm exec node -e '
+                const { PrismaClient } = require("./packages/database/node_modules/@prisma/client");
+                const prisma = new PrismaClient();
+                (async () => {
+                  const istDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+                  const hits = await prisma.publicationLedger.count({
+                    where: {
+                      publicationDate: istDate,
+                      publicationStatus: { in: ["RESERVED", "PUBLISHING", "PUBLISHED", "PARTIALLY_COMPLETED", "RECONCILIATION_REQUIRED", "UNKNOWN_OUTCOME"] }
+                    }
+                  });
+                  console.log(hits > 0 ? "true" : "false");
+                  await prisma.$disconnect();
+                })().catch(async () => {
+                  // Fail closed when authoritative DB status cannot be confirmed
+                  console.log("true");
+                  await prisma.$disconnect().catch(() => {});
+                });
+              ')
               if [ "$LEDGER_BLOCKED" = "true" ]; then
-                echo "Durable ledger already holds a published or reconciliation-required record. Halting retries."
+                echo "Authoritative PostgreSQL ledger already holds a blocking/in-flight/reconciliation state or is unreachable. Halting retries."
                 break
               fi
               if [ $ATTEMPT -lt $MAX_RETRIES ]; then
@@ -133,7 +152,7 @@ jobs:
             fi
           done
           if [ "$SUCCESS" = false ]; then
-            echo "All attempts failed. Pipeline aborted."
+            echo "All attempts halted or failed. Pipeline aborted."
             exit 1
           fi
 
@@ -145,9 +164,9 @@ jobs:
           for file in post_history.json server/post_history.json worker/post_history.json visual_history.json skill_evidence_registry.json writing_memory.json; do
             if [ -f "$file" ]; then git add -- "$file"; fi
           done
-          git add -f -- scratch/.state/
+          git add -f -- scratch/.state/ || true
           if ! git diff --cached --quiet; then
-            echo "Persisting updated post history to repository..."
+            echo "Persisting updated Git-backed post history receipt to repository..."
             git commit -m "chore(history): persist published post history [skip ci]"
             git pull --rebase --autostash origin main
             git push origin main

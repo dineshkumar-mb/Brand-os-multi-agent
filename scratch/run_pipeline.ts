@@ -768,6 +768,12 @@ main().catch(async (err) => {
     // Best-effort notification
   }
 
+  if (err?.code === "LEASE_OWNERSHIP_LOST") {
+    process.exit(44);
+  }
+  if (err?.code === "RESERVATION_STORAGE_UNAVAILABLE" || /RESERVATION_STORAGE_UNAVAILABLE/i.test(safeErrMsg)) {
+    process.exit(42);
+  }
   const isAuthError = /401|unauthorized|invalid.*token|token.*invalid|EXPIRED_ACCESS_TOKEN|MissingAccessTokenError/i.test(safeErrMsg);
   if (isAuthError) {
     process.exit(42);

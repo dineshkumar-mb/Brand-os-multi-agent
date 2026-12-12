@@ -66,8 +66,8 @@ jobs:
       - name: Generate Prisma Database Client
         run: pnpm --filter @brand-os/database db:generate
 
-      - name: Push Prisma Schema to Isolated Test PostgreSQL
-        run: pnpm --filter @brand-os/database db:push -- --skip-generate
+      - name: Apply Versioned Prisma Migrations to Isolated Test PostgreSQL
+        run: pnpm --filter @brand-os/database db:migrate:deploy
 
       - name: Build All Monorepo Workspace Packages
         run: pnpm -r build
@@ -89,9 +89,10 @@ jobs:
           pnpm --filter @brand-os/intelligence test
           pnpm --filter @brand-os/api test
 
-      - name: Run LinkedIn Content, Safety, History & 30-Day Simulation Suites
+      - name: Run LinkedIn Content, Safety, History, Preflight & 30-Day Simulation Suites
         run: |
           node --experimental-strip-types --test scratch/__tests__/linkedin-content.node.cjs
           node --experimental-strip-types --test scratch/__tests__/publish-safety.node.cjs
           node --experimental-strip-types --test scratch/__tests__/history-recovery.node.cjs
+          pnpm exec vitest run packages/preflight packages/config
           ./node_modules/.bin/ts-node scratch/simulate_30_days.ts

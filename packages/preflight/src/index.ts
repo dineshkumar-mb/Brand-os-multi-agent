@@ -52,6 +52,9 @@ export class PreflightService {
         error: err.message,
       });
       console.error("[Preflight Service] ❌ Database check failed:", err.message);
+      if (config.NODE_ENV === "production" || process.env.PUBLISH_MODE?.toUpperCase() === "LIVE") {
+        throw new Error(`RESERVATION_STORAGE_UNAVAILABLE: Authoritative database check failed: ${err.message}`);
+      }
     }
 
     // 3. Redis Connection Check
@@ -75,7 +78,7 @@ export class PreflightService {
         results.push({
           success: false,
           component: "Redis",
-          message: `Failed to connect to Redis at ${config.REDIS_URL}`,
+          message: "Failed to connect to configured Redis instance (connection details redacted).",
           error: err.message,
         });
         console.error("[Preflight Service] ❌ Redis check failed:", err.message);
