@@ -4,7 +4,7 @@ import {
   computeContentFingerprints,
   getLocalDateInTimezone,
   getWorkspacePath,
-} from "../packages/shared/src/index";
+} from "../packages/shared/dist/index.js";
 
 interface HistoryEntry {
   id: string;
@@ -25,10 +25,13 @@ interface RecoveryReport {
   mode: "dry-run" | "report-only" | "apply";
   generatedAt: string;
   sourcesScanned: string[];
+  corruptedFiles: string[];
   totalRawRecords: number;
   uniqueIdsCount: number;
   duplicateNormalizedGroups: Array<{ normalizedHash: string; titles: string[]; ids: string[]; count: number }>;
   simulationRecordsDetected: string[];
+  manuallyDeletedRecordsDetected: string[];
+  staleRecordsDetected: string[];
   missingExternalIds: string[];
   missingFingerprintsEnriched: number;
   backupDirectory?: string;
@@ -70,23 +73,33 @@ export async function runHistoryRecovery(options?: {
   const ledgerFile = path.join(root, "scratch", ".state", "publication_ledger.json");
   const mergedById = new Map<string, HistoryEntry>();
   const sourcesScanned: string[] = [...candidateFiles];
+  const corruptedFiles: string[] = [];
   let totalRawRecords = 0;
 
   for (const file of candidateFiles) {
-    const parsed = JSON.parse(fs.readFileSync(file, "utf-8"));
-    if (!Array.isArray(parsed)) continue;
-    totalRawRecords += parsed.length;
-    for (const item of parsed) {
-      if (!item || typeof item !== "object") continue;
-      const id = String(item.id || `missing_id_${mergedById.size + 1}`);
-      if (!mergedById.has(id)) {
-        mergedById.set(id, { ...item, id });
+    try {
+      const parsed = JSON.parse(fs.readFileSync(file, "utf-8"));
+      if (!Array.isArray(parsed)) {
+        corruptedFiles.push(file);
+        continue;
       }
+      totalRawRecords += parsed.length;
+      for (const item of parsed) {
+        if (!item || typeof item !== "object") continue;
+        const id = String(item.id || `missing_id_${mergedById.size + 1}`);
+        if (!mergedById.has(id)) {
+          mergedById.set(id, { ...item, id });
+        }
+      }
+    } catch {
+      corruptedFiles.push(file);
     }
   }
 
   const byNormHash = new Map<string, HistoryEntry[]>();
   const simulationRecordsDetected: string[] = [];
+  const manuallyDeletedRecordsDetected: string[] = [];
+  const staleRecordsDetected: string[] = [];
   const missingExternalIds: string[] = [];
   let missingFingerprintsEnriched = 0;
 
@@ -100,7 +113,14 @@ export async function runHistoryRecovery(options?: {
     }
 
     const isSim = isLikelySimulationId(rec.id);
+    const isManuallyDeleted =
+      rec.historicalStatus === "HISTORICAL_DUPLICATE_DELETED" || Boolean(rec.deletedManually);
+    const parsedPublishedAt = rec.publishedAt ? Date.parse(rec.publishedAt) : NaN;
+    const isStaleTimestamp = !rec.publishedAt || Number.isNaN(parsedPublishedAt);
+
     if (isSim) simulationRecordsDetected.push(rec.id);
+    if (isManuallyDeleted) manuallyDeletedRecordsDetected.push(rec.id);
+    if (isStaleTimestamp) staleRecordsDetected.push(rec.id);
     if (!rec.id || rec.id.startsWith("missing_id_")) missingExternalIds.push(rec.id);
 
     const enriched: HistoryEntry = {
@@ -108,10 +128,13 @@ export async function runHistoryRecovery(options?: {
       exactContentHash: rec.exactContentHash || fp.exactContentHash,
       normalizedContentHash: rec.normalizedContentHash || fp.normalizedContentHash,
       semanticFingerprint: rec.semanticFingerprint || fp.semanticFingerprint,
-      publicationDateIST: rec.publishedAt
-        ? getLocalDateInTimezone(new Date(rec.publishedAt), "Asia/Kolkata")
-        : undefined,
-      historicalStatus: rec.historicalStatus || (isSim ? "SIMULATION_RECORD" : "LIVE_VERIFIED"),
+      publicationDateIST:
+        rec.publishedAt && !Number.isNaN(parsedPublishedAt)
+          ? getLocalDateInTimezone(new Date(parsedPublishedAt), "Asia/Kolkata")
+          : undefined,
+      historicalStatus: isManuallyDeleted
+        ? "HISTORICAL_DUPLICATE_DELETED"
+        : rec.historicalStatus || (isSim ? "SIMULATION_RECORD" : "LIVE_VERIFIED"),
     };
 
     const group = byNormHash.get(enriched.normalizedContentHash!) || [];
@@ -140,16 +163,22 @@ export async function runHistoryRecovery(options?: {
     mode,
     generatedAt: new Date().toISOString(),
     sourcesScanned,
+    corruptedFiles,
     totalRawRecords,
     uniqueIdsCount: enrichedRecords.length,
     duplicateNormalizedGroups,
     simulationRecordsDetected,
+    manuallyDeletedRecordsDetected,
+    staleRecordsDetected,
     missingExternalIds,
     missingFingerprintsEnriched,
     applied: false,
   };
 
   if (mode === "apply") {
+    if (corruptedFiles.length > 0 && enrichedRecords.length === 0) {
+      return report;
+    }
     const backupDir = path.join(root, "scratch", ".backups", `history_${Date.now()}`);
     fs.mkdirSync(backupDir, { recursive: true });
     for (const file of candidateFiles) {
@@ -189,6 +218,7 @@ export async function runHistoryRecovery(options?: {
       existingHashes.add(key);
 
       const dateIST = entry.publicationDateIST || "1970-01-01";
+      const hasMissingId = !entry.id || entry.id.startsWith("missing_id_");
       ledgerSnap.records.push({
         publicationId: `migrated_${entry.id.replace(/[^a-zA-Z0-9]/g, "_")}`,
         platform,
@@ -200,14 +230,21 @@ export async function runHistoryRecovery(options?: {
         originalContentHash: entry.exactContentHash,
         normalizedContentHash: entry.normalizedContentHash,
         semanticFingerprint: entry.semanticFingerprint,
-        publicationStatus: "PUBLISHED",
+        publicationStatus: hasMissingId ? "RECONCILIATION_REQUIRED" : "PUBLISHED",
         attemptCount: 1,
-        externalPostId: entry.id,
-        externalPostUrl: `https://www.linkedin.com/feed/update/${entry.id}`,
-        publishedAt: entry.publishedAt || new Date().toISOString(),
-        reconciliationStatus: "NONE",
+        externalPostId: hasMissingId ? null : entry.id,
+        externalPostUrl: hasMissingId ? null : `https://www.linkedin.com/feed/update/${entry.id}`,
+        publishedAt: hasMissingId ? null : entry.publishedAt || new Date().toISOString(),
+        failureReason:
+          entry.historicalStatus === "HISTORICAL_DUPLICATE_DELETED"
+            ? "HISTORICAL_DUPLICATE_DELETED"
+            : null,
+        reconciliationStatus: hasMissingId ? "PENDING" : "NONE",
         notificationStatus: "SENT",
-        createdAt: entry.publishedAt || new Date().toISOString(),
+        createdAt:
+          entry.publishedAt && !Number.isNaN(Date.parse(entry.publishedAt))
+            ? entry.publishedAt
+            : new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       });
     }
@@ -223,7 +260,11 @@ export async function runHistoryRecovery(options?: {
   return report;
 }
 
-if (require.main === module) {
+const isDirectExecution =
+  (typeof require !== "undefined" && typeof module !== "undefined" && require.main === module) ||
+  Boolean(typeof process !== "undefined" && process.argv[1] && process.argv[1].endsWith("reconcile_history.ts"));
+
+if (isDirectExecution) {
   runHistoryRecovery()
     .then((report) => {
       console.log(JSON.stringify(report, null, 2));
