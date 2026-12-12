@@ -47,12 +47,13 @@ async function main() {
 
     let externalSubmitted = false;
     if (res.acquired) {
-      await store.markSubmitting(res.record.publicationId);
+      await store.markSubmitting(res.record.publicationId, res.ownership);
       // Simulate brief external provider acceptance latency
       await new Promise((r) => setTimeout(r, 40));
       await store.markPublished(res.record.publicationId, {
         externalPostId: `urn:li:share:${workerName}-${Date.now()}`,
         externalPostUrl: `https://www.linkedin.com/feed/update/urn:li:share:${workerName}`,
+        ownership: res.ownership,
       });
       externalSubmitted = true;
     }

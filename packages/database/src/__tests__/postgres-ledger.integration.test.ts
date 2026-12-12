@@ -6,6 +6,7 @@ import { spawn } from "child_process";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import {
+  LeaseOwnershipLostError,
   PublicationLedgerStore,
   ReservationStorageUnavailableError,
 } from "../publication-ledger";
@@ -209,10 +210,11 @@ describe("Real PostgreSQL & Redis Distributed Publication Integration Suite", ()
             semanticFingerprint: `fp-${hash}`,
           });
           if (res.acquired) {
-            await store.markSubmitting(res.record.publicationId);
+            await store.markSubmitting(res.record.publicationId, res.ownership!);
             mockedExternalPosts++;
             await store.markPublished(res.record.publicationId, {
               externalPostId: `urn:li:share:pg_${workerCount}_${idx}`,
+              ownership: res.ownership!,
             });
           }
           return res;
@@ -304,7 +306,7 @@ describe("Real PostgreSQL & Redis Distributed Publication Integration Suite", ()
       leaseMs: 1000,
     });
     expect(rA.acquired).toBe(true);
-    await store.markSubmitting(rA.record.publicationId);
+    await store.markSubmitting(rA.record.publicationId, rA.ownership!);
 
     // Expire lease in DB to simulate dead worker after network timeout
     await prismaTest.publicationLedger.update({
@@ -367,5 +369,240 @@ describe("Real PostgreSQL & Redis Distributed Publication Integration Suite", ()
       }
       ctx.skip();
     }
+  });
+
+  it("TEST 1 & 3 (Real Postgres): Stale worker recovery rejects Worker A on markSubmitting/markFailed and preserves Worker B publish (1 external post)", async (ctx) => {
+    if (!dbReady || !prismaTest) {
+      if (REQUIRE_LIVE_DB) throw new Error(dbProbeError);
+      ctx.skip();
+      return;
+    }
+
+    const store = new PublicationLedgerStore({
+      storageMode: "postgres",
+      prismaClient: prismaTest,
+    });
+
+    const workerA = await store.reservePublication({
+      platform: "LINKEDIN",
+      accountId: "urn:li:person:fencing-t1",
+      scheduleSlot: "Asia/Kolkata:2027-09-01:daily",
+      publicationDate: "2027-09-01",
+      workerId: "worker-A",
+      originalContentHash: "orig-t1",
+      normalizedContentHash: "norm-t1",
+      semanticFingerprint: "fp-t1",
+      leaseMs: 80,
+    });
+    expect(workerA.acquired).toBe(true);
+    expect(workerA.ownership?.fencingVersion).toBe(1);
+
+    // Pause until DB clock expires Worker A lease
+    await new Promise((r) => setTimeout(r, 140));
+
+    const workerB = await store.reservePublication({
+      platform: "LINKEDIN",
+      accountId: "urn:li:person:fencing-t1",
+      scheduleSlot: "Asia/Kolkata:2027-09-01:daily",
+      publicationDate: "2027-09-01",
+      workerId: "worker-B",
+      originalContentHash: "orig-t1",
+      normalizedContentHash: "norm-t1",
+      semanticFingerprint: "fp-t1",
+      leaseMs: 30_000,
+    });
+    expect(workerB.acquired).toBe(true);
+    expect(workerB.ownership?.fencingVersion).toBe(2);
+    expect(workerB.ownership?.leaseToken).not.toBe(workerA.ownership?.leaseToken);
+
+    let externalPosts = 0;
+
+    // Worker A resumes late -> MUST fail closed BEFORE calling external API
+    await expect(
+      store.markSubmitting(workerA.record.publicationId, workerA.ownership!)
+    ).rejects.toThrowError(LeaseOwnershipLostError);
+
+    // Worker B proceeds to submit and publish legitimately -> count = 1
+    await store.markSubmitting(workerB.record.publicationId, workerB.ownership!);
+    externalPosts++;
+    await store.markPublished(workerB.record.publicationId, {
+      externalPostId: "urn:li:share:winner_b_t1",
+      ownership: workerB.ownership!,
+    });
+
+    // TEST 3: Worker A subsequently throws and calls markFailed / markReconciliationRequired -> MUST NOT overwrite PUBLISHED!
+    await expect(
+      store.markFailed(workerA.record.publicationId, {
+        retryable: true,
+        reason: "Stale worker A exception",
+        ownership: workerA.ownership!,
+      })
+    ).rejects.toThrowError(LeaseOwnershipLostError);
+    await expect(
+      store.markReconciliationRequired(
+        workerA.record.publicationId,
+        "Stale worker A timeout",
+        true,
+        workerA.ownership!
+      )
+    ).rejects.toThrowError(LeaseOwnershipLostError);
+
+    const dbRow = await prismaTest.publicationLedger.findUnique({
+      where: { publicationId: workerB.record.publicationId },
+    });
+    expect(externalPosts).toBe(1);
+    expect(dbRow?.publicationStatus).toBe("PUBLISHED");
+    expect(dbRow?.externalPostId).toBe("urn:li:share:winner_b_t1");
+    expect(dbRow?.fencingVersion).toBe(2);
+  });
+
+  it("TEST 2 (Real Postgres): Concurrent markSubmitting race authorizes strictly one submission", async (ctx) => {
+    if (!dbReady || !prismaTest) {
+      if (REQUIRE_LIVE_DB) throw new Error(dbProbeError);
+      ctx.skip();
+      return;
+    }
+
+    const store = new PublicationLedgerStore({
+      storageMode: "postgres",
+      prismaClient: prismaTest,
+    });
+
+    const reserved = await store.reservePublication({
+      platform: "LINKEDIN",
+      accountId: "urn:li:person:fencing-t2",
+      scheduleSlot: "Asia/Kolkata:2027-09-02:daily",
+      publicationDate: "2027-09-02",
+      workerId: "holder-legit",
+      originalContentHash: "orig-t2",
+      normalizedContentHash: "norm-t2",
+      semanticFingerprint: "fp-t2",
+      leaseMs: 30_000,
+    });
+    expect(reserved.acquired).toBe(true);
+
+    const bogusOwnership = {
+      ...reserved.ownership!,
+      leaseToken: "tampered-wrong-token",
+    };
+
+    let externalSubmissions = 0;
+    const races = await Promise.allSettled([
+      store.markSubmitting(reserved.record.publicationId, reserved.ownership!).then((r) => {
+        externalSubmissions++;
+        return r;
+      }),
+      store.markSubmitting(reserved.record.publicationId, reserved.ownership!).then((r) => {
+        externalSubmissions++;
+        return r;
+      }),
+      store.markSubmitting(reserved.record.publicationId, bogusOwnership).then((r) => {
+        externalSubmissions++;
+        return r;
+      }),
+    ]);
+
+    expect(races.filter((r) => r.status === "fulfilled").length).toBe(1);
+    expect(races.filter((r) => r.status === "rejected").length).toBe(2);
+    expect(externalSubmissions).toBe(1);
+  });
+
+  it("TEST 7, 9, 10, 12 (Real Postgres): DB outage fail-closed, multi-account scope, transaction rollback, and cross-runner empty-disk dedup", async (ctx) => {
+    if (!dbReady || !prismaTest) {
+      if (REQUIRE_LIVE_DB) throw new Error(dbProbeError);
+      ctx.skip();
+      return;
+    }
+
+    // TEST 9: Independent accounts maintain separate idempotency scopes
+    const store = new PublicationLedgerStore({
+      storageMode: "postgres",
+      prismaClient: prismaTest,
+    });
+    const acctA = await store.reservePublication({
+      platform: "LINKEDIN",
+      accountId: "urn:li:person:acctA",
+      scheduleSlot: "Asia/Kolkata:2027-09-09:daily",
+      publicationDate: "2027-09-09",
+      originalContentHash: "shared-content",
+      normalizedContentHash: "shared-content",
+      semanticFingerprint: "shared-fp",
+    });
+    const acctB = await store.reservePublication({
+      platform: "LINKEDIN",
+      accountId: "urn:li:person:acctB",
+      scheduleSlot: "Asia/Kolkata:2027-09-09:daily",
+      publicationDate: "2027-09-09",
+      originalContentHash: "shared-content",
+      normalizedContentHash: "shared-content",
+      semanticFingerprint: "shared-fp",
+    });
+    expect(acctA.acquired).toBe(true);
+    expect(acctB.acquired).toBe(true);
+    await store.markSubmitting(acctA.record.publicationId, acctA.ownership!);
+    await store.markPublished(acctA.record.publicationId, {
+      externalPostId: "urn:li:share:acctA_post",
+      ownership: acctA.ownership!,
+    });
+
+    // TEST 12: Fresh runner with empty local disk sharing only Postgres is blocked from republishing acctA's content
+    const runner2 = await runSpawnedWorker(
+      [
+        "--worker=empty-disk-runner-2",
+        "--slot=Asia/Kolkata:2027-09-12:daily",
+        "--account=urn:li:person:acctA",
+        "--hash=shared-content",
+      ],
+      { DATABASE_URL: TEST_DB_URL }
+    );
+    expect(runner2.code).toBe(0);
+    const r2Json = JSON.parse(runner2.stdout.trim().split("\n").pop()!);
+    expect(r2Json.acquired).toBe(false);
+    expect(r2Json.outcome).toBe("SKIPPED_DUPLICATE");
+    expect(r2Json.externalSubmitted).toBe(false);
+
+    // TEST 10: Rolled-back transaction never commits partial reservation
+    await expect(
+      prismaTest.$transaction(async (tx) => {
+        await tx.publicationLedger.create({
+          data: {
+            publicationId: "pub_rollback_test",
+            platform: "LINKEDIN",
+            accountId: "urn:li:person:rollback",
+            scheduleSlot: "Asia/Kolkata:2027-09-10:daily",
+            publicationDate: "2027-09-10",
+            originalContentHash: "orig-rb",
+            normalizedContentHash: "norm-rb",
+            semanticFingerprint: "fp-rb",
+            publicationStatus: "RESERVED",
+            leaseOwnerId: "rb-owner",
+            leaseToken: "rb-token",
+            fencingVersion: 1,
+          },
+        });
+        throw new Error("Forced rollback inside reservation transaction");
+      })
+    ).rejects.toThrow("Forced rollback");
+    const rbRow = await prismaTest.publicationLedger.findUnique({
+      where: { publicationId: "pub_rollback_test" },
+    });
+    expect(rbRow).toBeNull();
+
+    // TEST 7: Production database outage immediately before markSubmitting fails closed with 0 posts
+    const unreachablePrisma = new PrismaClient({
+      datasources: {
+        db: { url: "postgresql://nobody:bad@127.0.0.1:5999/dead?connect_timeout=1" },
+      },
+    });
+    const outageStore = new PublicationLedgerStore({
+      storageMode: "postgres",
+      prismaClient: unreachablePrisma,
+    });
+    let outagePosts = 0;
+    await expect(
+      outageStore.markSubmitting(acctB.record.publicationId, acctB.ownership!)
+    ).rejects.toThrowError(ReservationStorageUnavailableError);
+    expect(outagePosts).toBe(0);
+    await unreachablePrisma.$disconnect().catch(() => {});
   });
 });

@@ -50,14 +50,17 @@ Schema in `packages/database/prisma/schema.prisma`:
 - **`PublicationAttempt`**: Tracks `workerId`, `attemptNumber`, `stage`, `status`, `errorCategory`.
 - **`NotificationOutbox`**: Keyed by unique `eventId` (`${publicationId}:${channel}:${eventType}`) so retries deliver notifications without ever triggering another social post.
 
-## 4. Crash & Lease Recovery Semantics
+## 4. Crash & Lease Ownership Fencing Semantics
 
-- **Pre-submission crash (`submittedAt == null` and `now > leaseExpiresAt`):** Next worker safely takes over the reservation in place (`attemptCount++`) and may publish.
-- **Post-submission crash (`submittedAt != null`):** Next worker NEVER issues a second HTTP POST. It transitions the record to `RECONCILIATION_REQUIRED` and invokes `PublicationReconciliationService.reconcileLinkedInRecord(...)` (read-only `GET /v2/ugcPosts?q=authors=...`) to recover any accepted post ID or keep it locked for manual review.
+- Every reservation generates a fresh cryptographic ownership identity: `leaseOwnerId`, `leaseToken` (16 random bytes hex), and monotonically increasing `fencingVersion` (`1` on insert, incremented on reclaim/retry).
+- Every state transition (`markSubmitting`, `renewLease`, `markPublished`, `markFailed`, `markReconciliationRequired`) validates `publicationId`, `leaseOwnerId`, `leaseToken`, `fencingVersion`, expected `publicationStatus`, and (before submission) `leaseExpiresAt > CURRENT_TIMESTAMP` evaluated against PostgreSQL's server clock.
+- If zero rows match (stale/expired worker), `LeaseOwnershipLostError` (`LEASE_OWNERSHIP_LOST`) is thrown immediately before any external API request and without overwriting the active owner's state.
+- **Pre-submission crash (`submittedAt == null` and `leaseExpiresAt <= CURRENT_TIMESTAMP`):** Next worker atomically reclaims the reservation (`attemptCount++`, `fencingVersion++`, new `leaseOwnerId` & `leaseToken`) and may publish.
+- **Post-submission crash (`submittedAt != null`):** Next worker NEVER issues a second HTTP POST. Once the lease expires, it transitions the record to `RECONCILIATION_REQUIRED` and invokes `PublicationReconciliationService.reconcileLinkedInRecord(...)` (read-only `GET /v2/ugcPosts?q=authors=...`) to recover any accepted post ID or keep it locked for manual review.
 
-## 5. Sub-Operation Isolation
+## 5. Sub-Operation Isolation & Production Workflow DB Safety
 
-Each `CoordinatedPublishResult` reports independent channel/step statuses inside `subStatuses`:
-`linkedin`, `medium`, `devto`, `historyPersistence`, `imageUpload`, `analyticsCollection`, `emailNotification`, `telegramNotification`, `commentProcessing`.
-
-If `linkedin === "PUBLISHED"` and `emailNotification === "FAILED"` or `telegramNotification === "FAILED"`, the aggregate outcome resolves cleanly to `PUBLISHED_WITH_NOTIFICATION_WARNING`, preserving LinkedIn success and blocking retries.
+- Each `CoordinatedPublishResult` reports independent channel/step statuses inside `subStatuses`:
+  `linkedin`, `medium`, `devto`, `historyPersistence`, `imageUpload`, `analyticsCollection`, `emailNotification`, `telegramNotification`, `commentProcessing`.
+- If `linkedin === "PUBLISHED"` and `emailNotification === "FAILED"` or `telegramNotification === "FAILED"`, the aggregate outcome resolves cleanly to `PUBLISHED_WITH_NOTIFICATION_WARNING`, preserving LinkedIn success and blocking retries.
+- `.github/workflows/daily-automated-post.yml` binds `DATABASE_URL: ${{ secrets.DATABASE_URL }}` (no ephemeral `postgres` service, no `localhost:5432` fallback, no `prisma db push`) and verifies schema connectivity before generation/publishing, while versioned migrations deploy via controlled `.github/workflows/migrate-production-db.yml`.

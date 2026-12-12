@@ -3,6 +3,7 @@ import os from "os";
 import path from "path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  LeaseOwnershipLostError,
   PublicationLedgerStore,
   ReservationStorageUnavailableError,
 } from "../publication-ledger";
@@ -126,6 +127,9 @@ function createMockPostgresPrisma() {
         checkUp();
         const matches = rows.filter((r) => {
           if (where.publicationId && r.publicationId !== where.publicationId) return false;
+          if (where.leaseOwnerId !== undefined && r.leaseOwnerId !== where.leaseOwnerId) return false;
+          if (where.leaseToken !== undefined && r.leaseToken !== where.leaseToken) return false;
+          if (where.fencingVersion !== undefined && r.fencingVersion !== where.fencingVersion) return false;
           if (where.publicationStatus?.in && !where.publicationStatus.in.includes(r.publicationStatus)) {
             return false;
           }
@@ -134,6 +138,14 @@ function createMockPostgresPrisma() {
           }
           if (where.submittedAt === null && r.submittedAt !== null && r.submittedAt !== undefined) {
             return false;
+          }
+          if (where.submittedAt?.not === null && (r.submittedAt === null || r.submittedAt === undefined)) {
+            return false;
+          }
+          if (where.leaseExpiresAt?.gt) {
+            if (!r.leaseExpiresAt || new Date(r.leaseExpiresAt).getTime() <= new Date(where.leaseExpiresAt.gt).getTime()) {
+              return false;
+            }
           }
           if (where.updatedAt && r.updatedAt.getTime() !== new Date(where.updatedAt).getTime()) {
             return false;
@@ -144,8 +156,13 @@ function createMockPostgresPrisma() {
           if (data.attemptCount?.increment) {
             r.attemptCount = Number(r.attemptCount || 0) + data.attemptCount.increment;
           }
+          if (typeof data.fencingVersion === "number") {
+            r.fencingVersion = data.fencingVersion;
+          } else if (data.fencingVersion?.increment) {
+            r.fencingVersion = Number(r.fencingVersion || 1) + data.fencingVersion.increment;
+          }
           Object.entries(data).forEach(([k, v]) => {
-            if (k !== "attemptCount") r[k] = v;
+            if (k !== "attemptCount" && k !== "fencingVersion") r[k] = v;
           });
           r.updatedAt = new Date();
         }
@@ -286,7 +303,7 @@ describe("PublicationLedgerStore — Authoritative PostgreSQL & Fail-Closed Safe
 
     mockDb.setDbDown(true);
     await expect(
-      store.markPublished(res.record.publicationId, { externalPostId: "urn:li:share:123" })
+      store.markPublished(res.record.publicationId, { externalPostId: "urn:li:share:123", ownership: res.ownership! })
     ).rejects.toThrowError(ReservationStorageUnavailableError);
 
     await expect(
@@ -397,11 +414,25 @@ describe("PublicationLedgerStore — Authoritative PostgreSQL & Fail-Closed Safe
       }),
     ]);
 
+    const winner = takeover.find((r) => r.acquired)!;
     expect(takeover.filter((r) => r.acquired).length).toBe(1);
-    expect(takeover.find((r) => r.acquired)?.record.attemptCount).toBe(2);
+    expect(winner.record.attemptCount).toBe(2);
+    expect(winner.ownership?.fencingVersion).toBe(2);
 
-    // Case B: Once markSubmitting has set submittedAt, expired lease MUST require reconciliation
-    await store.markSubmitting(preSubmit.record.publicationId);
+    // Stale Worker A (version 1) MUST be rejected with LEASE_OWNERSHIP_LOST on markSubmitting and markFailed!
+    await expect(
+      store.markSubmitting(preSubmit.record.publicationId, preSubmit.ownership!)
+    ).rejects.toThrowError(LeaseOwnershipLostError);
+    await expect(
+      store.markFailed(preSubmit.record.publicationId, {
+        retryable: true,
+        reason: "Stale timeout",
+        ownership: preSubmit.ownership!,
+      })
+    ).rejects.toThrowError(LeaseOwnershipLostError);
+
+    // Case B: Once the legitimate new owner (winner) calls markSubmitting, expired lease MUST require reconciliation
+    await store.markSubmitting(winner.record.publicationId, winner.ownership!);
     mockDb.rows[0].leaseExpiresAt = new Date(Date.now() - 5_000);
 
     const postCrash = await store.reservePublication({

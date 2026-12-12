@@ -572,7 +572,11 @@ describe("BrandOS Mandatory 50-Point Duplication, Safety, Quality & Recovery Sui
       semanticFingerprint: fp.semanticFingerprint,
     });
     expect(reserved.acquired).toBe(true);
-    await ledger.markFailed(reserved.record.publicationId, { retryable: true, reason: "Transient pre-submit image prep error" });
+    await ledger.markFailed(reserved.record.publicationId, {
+      retryable: true,
+      reason: "Transient pre-submit image prep error",
+      ownership: reserved.ownership!,
+    });
 
     const mock = createMockFetch(() => jsonResponse(201, { id: "urn:li:share:27001" }, { "x-restli-id": "urn:li:share:27001" }));
     const retry = await coord.publish({
@@ -735,10 +739,11 @@ describe("BrandOS Mandatory 50-Point Duplication, Safety, Quality & Recovery Sui
       originalContentHash: fp.exactContentHash,
       normalizedContentHash: fp.normalizedContentHash,
       semanticFingerprint: fp.semanticFingerprint,
-      leaseMs: -500,
+      leaseMs: 30,
     });
     expect(r.acquired).toBe(true);
-    await ledger.markSubmitting(r.record.publicationId); // Worker stamped submittedAt before crash!
+    await ledger.markSubmitting(r.record.publicationId, r.ownership!); // Worker stamped submittedAt before crash!
+    await new Promise((res) => setTimeout(res, 45));
 
     const secondReserve = await ledger.reservePublication({
       platform: Platform.LINKEDIN,
@@ -767,9 +772,10 @@ describe("BrandOS Mandatory 50-Point Duplication, Safety, Quality & Recovery Sui
       originalContentHash: fp.exactContentHash,
       normalizedContentHash: fp.normalizedContentHash,
       semanticFingerprint: fp.semanticFingerprint,
-      leaseMs: 60_000,
+      leaseMs: 30,
     });
-    await l1.markSubmitting(r1.record.publicationId);
+    await l1.markSubmitting(r1.record.publicationId, r1.ownership!);
+    await new Promise((res) => setTimeout(res, 45));
 
     const l2 = new FilePublicationLedger(ledgerPath);
     const r2 = await l2.reservePublication({
@@ -1185,5 +1191,188 @@ describe("BrandOS Mandatory 50-Point Duplication, Safety, Quality & Recovery Sui
     }
 
     expect(mock.getPostCalls()).toBe(0);
+  });
+
+  it("53. TEST 6: Missing production DATABASE_URL terminates safely before external HTTP POST", async () => {
+    const coord = new PublicationCoordinator({ retryDelayMs: [5] });
+    const mock = createMockFetch(() =>
+      jsonResponse(201, { id: "urn:li:share:53001" }, { "x-restli-id": "urn:li:share:53001" })
+    );
+
+    const savedVitest = process.env.VITEST;
+    const savedNodeEnv = process.env.NODE_ENV;
+    const savedDbUrl = process.env.DATABASE_URL;
+    delete process.env.VITEST;
+    delete process.env.DATABASE_URL;
+    process.env.NODE_ENV = "production";
+
+    try {
+      await expect(
+        coord.publish({
+          platform: Platform.LINKEDIN,
+          mode: PublishMode.LIVE,
+          scheduleSlot: "Asia/Kolkata:2027-01-15:daily",
+          content: {
+            title: "Missing DATABASE_URL",
+            fullText: "Production LIVE mode must fail closed when DATABASE_URL is absent.",
+          },
+          fetchImpl: mock.fetchImpl,
+        })
+      ).rejects.toMatchObject({ code: "RESERVATION_STORAGE_UNAVAILABLE" });
+    } finally {
+      if (savedVitest !== undefined) process.env.VITEST = savedVitest;
+      if (savedDbUrl !== undefined) process.env.DATABASE_URL = savedDbUrl;
+      process.env.NODE_ENV = savedNodeEnv;
+    }
+
+    expect(mock.getPostCalls()).toBe(0);
+  });
+
+  it("54. TEST 1/3 Coordinator: Stale worker ownership loss before markSubmitting aborts without HTTP POST or overwriting winner", async () => {
+    const dir = createTempDir("brandos-stale-coord-");
+    tempDirs.push(dir);
+    const ledgerPath = path.join(dir, "ledger.json");
+    const ledger = new FilePublicationLedger(ledgerPath);
+    const coord = new PublicationCoordinator({ retryDelayMs: [5] });
+
+    // Worker A reserves slot directly with short 35ms lease, then pauses before markSubmitting
+    const text = "Fencing token validation stops stale Worker A after Worker B reclaims expired lease.";
+    const fp = computeContentFingerprints(text);
+    const resA = await ledger.reservePublication({
+      platform: Platform.LINKEDIN,
+      accountId: "urn:li:person:testUserA",
+      scheduleSlot: "Asia/Kolkata:2027-01-16:daily",
+      publicationDate: "2027-01-16",
+      workerId: "worker-A",
+      originalContentHash: fp.exactContentHash,
+      normalizedContentHash: fp.normalizedContentHash,
+      semanticFingerprint: fp.semanticFingerprint,
+      leaseMs: 35,
+    });
+    expect(resA.acquired).toBe(true);
+
+    // Pause > 35ms so Worker A's lease expires cleanly
+    await new Promise((r) => setTimeout(r, 55));
+
+    // Worker B reclaims the expired reservation and publishes legitimately via coordinator
+    let totalExternalPosts = 0;
+    const mockB = createMockFetch((url, init) => {
+      if ((init?.method || "GET").toUpperCase() === "POST" && url.includes("/v2/ugcPosts")) {
+        totalExternalPosts++;
+        return jsonResponse(201, { id: "urn:li:share:winner_b_54" }, { "x-restli-id": "urn:li:share:winner_b_54" });
+      }
+      return jsonResponse(200, {});
+    });
+
+    const pubB = await coord.publish({
+      platform: Platform.LINKEDIN,
+      mode: PublishMode.LIVE,
+      scheduleSlot: "Asia/Kolkata:2027-01-16:daily",
+      executionId: "worker-B",
+      content: { title: "Winner B", fullText: text },
+      ledger,
+      fetchImpl: mockB.fetchImpl,
+      allowMockTransportInTest: true,
+    });
+    expect(pubB.success).toBe(true);
+    expect(pubB.externalId).toBe("urn:li:share:winner_b_54");
+
+    // Stale Worker A wakes up and attempts markSubmitting -> MUST fail with LEASE_OWNERSHIP_LOST, 0 external calls
+    await expect(ledger.markSubmitting(resA.record.publicationId, resA.ownership!)).rejects.toMatchObject({
+      code: "LEASE_OWNERSHIP_LOST",
+    });
+    // Stale Worker A exception -> markFailed MUST NOT overwrite Worker B's PUBLISHED state
+    await expect(
+      ledger.markFailed(resA.record.publicationId, {
+        retryable: true,
+        reason: "Stale Worker A exception",
+        ownership: resA.ownership!,
+      })
+    ).rejects.toMatchObject({ code: "LEASE_OWNERSHIP_LOST" });
+
+    const finalRows = await ledger.listRecords(10);
+    const saved = finalRows.find((r) => r.publicationId === resA.record.publicationId);
+    expect(totalExternalPosts).toBe(1);
+    expect(saved?.publicationStatus).toBe("PUBLISHED");
+    expect(saved?.externalPostId).toBe("urn:li:share:winner_b_54");
+    expect(saved?.fencingVersion).toBe(2);
+  });
+
+  it("55. TEST 7 Coordinator: Database failure inside markSubmitting fails closed with 0 external POST calls", async () => {
+    const ledger = newTempLedger();
+    const coord = new PublicationCoordinator({ retryDelayMs: [5] });
+    const mock = createMockFetch(() =>
+      jsonResponse(201, { id: "urn:li:share:55001" }, { "x-restli-id": "urn:li:share:55001" })
+    );
+
+    const outageLedger = {
+      ...ledger,
+      reservePublication: ledger.reservePublication.bind(ledger),
+      markSubmitting: async () => {
+        const err: any = new Error("PostgreSQL connection dropped during markSubmitting");
+        err.code = "RESERVATION_STORAGE_UNAVAILABLE";
+        throw err;
+      },
+      markPublished: ledger.markPublished.bind(ledger),
+      markReconciliationRequired: ledger.markReconciliationRequired.bind(ledger),
+      markFailed: ledger.markFailed.bind(ledger),
+      enqueueOutboxEvent: ledger.enqueueOutboxEvent.bind(ledger),
+      markOutboxResult: ledger.markOutboxResult.bind(ledger),
+      listRecords: ledger.listRecords.bind(ledger),
+      listOutboxEvents: ledger.listOutboxEvents.bind(ledger),
+      hasPublishedNormalizedHash: ledger.hasPublishedNormalizedHash.bind(ledger),
+    };
+
+    await expect(
+      coord.publish({
+        platform: Platform.LINKEDIN,
+        mode: PublishMode.LIVE,
+        scheduleSlot: "Asia/Kolkata:2027-01-17:daily",
+        content: {
+          title: "MarkSubmitting Outage",
+          fullText: "Mid-flight database outage before external submission aborts without posting.",
+        },
+        ledger: outageLedger as any,
+        fetchImpl: mock.fetchImpl,
+        allowMockTransportInTest: true,
+      })
+    ).rejects.toMatchObject({ code: "RESERVATION_STORAGE_UNAVAILABLE" });
+
+    expect(mock.getPostCalls()).toBe(0);
+  });
+
+  it("56. TEST 11: Ambiguous HTTP 503 on Medium never triggers blind second POST", async () => {
+    const ledger = newTempLedger();
+    const coord = new PublicationCoordinator({ retryDelayMs: [5, 10] });
+    process.env.MEDIUM_INTEGRATION_TOKEN = "mock-medium-token";
+    let mediumPosts = 0;
+
+    const mock = createMockFetch((url, init) => {
+      if (url.includes("/v1/me")) {
+        return jsonResponse(200, { data: { id: "med_user_1" } });
+      }
+      if ((init?.method || "GET").toUpperCase() === "POST" && url.includes("api.medium.com")) {
+        mediumPosts++;
+        return jsonResponse(503, { error: "Upstream gateway timeout" });
+      }
+      return jsonResponse(200, {});
+    });
+
+    const res = await coord.publish({
+      platform: Platform.MEDIUM,
+      mode: PublishMode.LIVE,
+      scheduleSlot: "Asia/Kolkata:2027-01-18:daily",
+      content: {
+        title: "Medium 5xx Safety",
+        fullMarkdown: "Medium gateway 5xx errors must quarantine into reconciliation without blind retries.",
+      },
+      ledger,
+      fetchImpl: mock.fetchImpl,
+      allowMockTransportInTest: true,
+    });
+
+    expect(res.success).toBe(false);
+    expect(res.state).toBe(PublicationState.RECONCILIATION_REQUIRED);
+    expect(mediumPosts).toBe(1);
   });
 });

@@ -90,7 +90,7 @@ describe("Publisher Adaptors & Failover Tests", () => {
     expect(result.externalId).toBe(id);
   });
 
-  it("should gracefully trigger retries on 500 status code for Medium publishing", async () => {
+  it("should retry explicit 429 throttle for Medium publishing and halt safely on ambiguous 502 without blind retry", async () => {
     process.env.MEDIUM_INTEGRATION_TOKEN = "valid_medium_token_format_val";
     
     let attemptsCount = 0;
@@ -101,7 +101,7 @@ describe("Publisher Adaptors & Failover Tests", () => {
       if (url.includes("users/user_med_id/posts")) {
         attemptsCount++;
         if (attemptsCount === 1) {
-          return { ok: false, status: 502, text: async () => "Bad Gateway" };
+          return { ok: false, status: 429, text: async () => "Too Many Requests" };
         }
         return {
           ok: true,
@@ -119,5 +119,24 @@ describe("Publisher Adaptors & Failover Tests", () => {
     expect(attemptsCount).toBe(2);
     expect(result.retries).toBe(1);
     expect(result.externalId).toBe("post_111");
+
+    // Verify ambiguous 502 NEVER triggers a blind second POST
+    let postsOn502 = 0;
+    const mock502 = vi.fn().mockImplementation(async (url: string) => {
+      if (url.includes("v1/me")) {
+        return { ok: true, json: async () => ({ data: { id: "user_med_id" } }) };
+      }
+      if (url.includes("users/user_med_id/posts")) {
+        postsOn502++;
+        return { ok: false, status: 502, text: async () => "Bad Gateway" };
+      }
+      return { ok: true };
+    });
+    vi.stubGlobal("fetch", mock502);
+
+    await expect(
+      adapter.publishPost({ title: "Medium 502 Quarantined", fullMarkdown: "Ambiguous gateway failure test." }, { mode: "LIVE" as any })
+    ).rejects.toMatchObject({ code: "RECONCILIATION_REQUIRED" });
+    expect(postsOn502).toBe(1);
   });
 });
