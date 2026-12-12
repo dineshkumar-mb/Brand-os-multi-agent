@@ -213,6 +213,10 @@ export class ApiClient {
     return this.request("/jobs");
   }
 
+  public async getPublicationLedger() {
+    return this.request("/publications/ledger");
+  }
+
   public async getAnalytics() {
     return this.request("/analytics");
   }
