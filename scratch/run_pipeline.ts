@@ -4,12 +4,17 @@ import fs from "fs";
 import path from "path";
 import { agentOrchestrator, PostHistoryDeduplicationAgent, skillEvidenceRegistry } from "../packages/agents/src/index";
 import { postHistoryTracker } from "../packages/analytics/src/index";
-import { publisherService, MissingAccessTokenError } from "../packages/publisher/src/index";
-import { Platform } from "../packages/shared/src/index";
+import { publisherService, setGlobalPublicationLedger } from "../packages/publisher/src/index";
+import {
+  Platform,
+  getLocalDateInTimezone,
+  redactSecrets,
+} from "../packages/shared/src/index";
 import { notificationService, automationTracker } from "../packages/shared/src/notification-service";
 
 import { preflightService } from "../packages/preflight/src/index";
-import { prisma } from "../packages/database/src/index";
+import { prisma, publicationLedgerStore } from "../packages/database/src/index";
+setGlobalPublicationLedger(publicationLedgerStore as any);
 const { acquirePublishClaim, claimPath } = require("./publish-claim.cjs");
 let claimAttempted = false;
 let publishStarted = false;
@@ -31,10 +36,10 @@ function logStructured(level: "INFO" | "WARN" | "ERROR", step: string, message: 
     timestamp: new Date().toISOString(),
     level,
     step,
-    message,
+    message: redactSecrets(message),
     ...meta,
   };
-  console.log(JSON.stringify(payload));
+  console.log(redactSecrets(JSON.stringify(payload)));
 }
 
 function writeGitHubStepSummary(summaryMarkdown: string) {
@@ -79,7 +84,7 @@ function saveToDeadLetterQueue(payload: any, errorReason: string) {
 // ==========================================
 
 function checkIdempotency(postText: string, topicTitle?: string): { isDuplicate: boolean; reason?: string; hash: string; dateKey: string } {
-  const dateKey = new Date().toISOString().split("T")[0]; // YYYY-MM-DD
+  const dateKey = getLocalDateInTimezone(new Date(), process.env.CONTENT_TIMEZONE || "Asia/Kolkata");
   const normText = (postText || "").trim();
   const hash = crypto.createHash("sha256").update(normText).digest("hex").substring(0, 16);
   const cacheDir = path.join(__dirname, ".state");
@@ -104,7 +109,7 @@ function checkIdempotency(postText: string, topicTitle?: string): { isDuplicate:
   // Persistent Git-backed history guard (prevents duplicates across stateless CI runners)
   const history = postHistoryTracker.getHistory();
   const publishedTodayRecord = history.find(
-    (h) => h.platform === Platform.LINKEDIN && (h.publishedAt || "").startsWith(dateKey)
+    (h) => h.platform === Platform.LINKEDIN && h.publishedAt && getLocalDateInTimezone(new Date(h.publishedAt), process.env.CONTENT_TIMEZONE || "Asia/Kolkata") === dateKey
   );
   if (publishedTodayRecord) {
     return {
@@ -221,11 +226,11 @@ async function main() {
     console.warn(`[Observability] Failed to create PipelineExecution record: ${dbErr.message}`);
   }
 
-  // Stage 1b: Pre-Flight Daily Idempotency Guard (skip before calling LLMs if already published today)
+  // Stage 1b: Pre-Flight Daily Idempotency Guard (force-run never bypasses duplicate/reconciliation safety!)
   const isForceRun = process.argv.includes("--force");
-  if (!isDryRun && !isForceRun) {
+  if (!isDryRun) {
     const preCheck = checkIdempotency("");
-    if (preCheck.isDuplicate) {
+    if (preCheck.isDuplicate && !isForceRun) {
       const skipMsg = preCheck.reason || `Post already published today (${preCheck.dateKey}). Skipping duplicate run.`;
       logStructured("WARN", "idempotency", skipMsg, { pipelineId });
       writeGitHubStepSummary(`## ⏭️ Pipeline Skipped (Already Published Today)\n\n${skipMsg}`);
@@ -236,6 +241,17 @@ async function main() {
         }).catch(() => {});
       }
       process.exit(0);
+    }
+    const pendingReconciliation = (await publicationLedgerStore.listRecords(30)).find(
+      (r) =>
+        r.platform === Platform.LINKEDIN &&
+        (r.publicationStatus === "RECONCILIATION_REQUIRED" || r.publicationStatus === "UNKNOWN_OUTCOME")
+    );
+    if (pendingReconciliation) {
+      const recMsg = `Halted because previous publication (${pendingReconciliation.publicationId}) requires reconciliation (${pendingReconciliation.publicationStatus}).`;
+      logStructured("WARN", "reconciliation_guard", recMsg, { pipelineId });
+      writeGitHubStepSummary(`## ⚠️ Pipeline Halted (Reconciliation Required)\n\n${recMsg}`);
+      process.exit(43);
     }
   }
 
@@ -346,9 +362,9 @@ async function main() {
   console.log("----------------------------------------------------------");
   console.log("----------------------------------------------------------");
 
-  // Stage 3: Idempotency Deduplication Check
+  // Stage 3: Idempotency & Content Deduplication Check (force-run never bypasses content dedup!)
   const idempotency = checkIdempotency(swarmResult.linkedInPost.fullText, swarmResult.topic?.title);
-  if (!isDryRun && !isForceRun && idempotency.isDuplicate) {
+  if (!isDryRun && idempotency.isDuplicate) {
     const skipMsg = idempotency.reason || `Post already published today (${idempotency.dateKey}) with hash [${idempotency.hash}]. Skipping duplicate publication to protect feed.`;
     logStructured("WARN", "idempotency", skipMsg, { pipelineId });
 
@@ -437,9 +453,9 @@ async function main() {
   logStructured("INFO", "publisher", `Dispatching post to LinkedIn Publisher in [${mode}] mode...`, { pipelineId });
 
   if (mode === PublishMode.LIVE && process.env.GITHUB_ACTIONS === "true") {
-    // If the date changed while generating, abort instead of claiming a stale day.
-    if (idempotency.dateKey !== new Date().toISOString().slice(0, 10)) {
-      throw new Error("UTC date changed during generation; a fresh run is required.");
+    const currentLocalDate = getLocalDateInTimezone(new Date(), process.env.CONTENT_TIMEZONE || "Asia/Kolkata");
+    if (idempotency.dateKey !== currentLocalDate) {
+      throw new Error("Schedule date changed during generation; a fresh run is required.");
     }
     claimAttempted = true;
     acquirePublishClaim({ cwd: path.resolve(__dirname, ".."), day: idempotency.dateKey, pipelineId });
@@ -455,13 +471,31 @@ async function main() {
     }
 
     publishStarted = mode !== PublishMode.SIMULATION;
-    publishResult = await publisherService.publish(Platform.LINKEDIN, swarmResult.linkedInPost, { mode: mode as any });
-    
+    publishResult = await publisherService.publish(Platform.LINKEDIN, swarmResult.linkedInPost, {
+      mode: mode as any,
+      pipelineId,
+      forceRun: isForceRun,
+      ledger: publicationLedgerStore as any,
+    });
+
+    if (publishResult.state === "SKIPPED_DUPLICATE" || publishResult.state === "SKIPPED_ALREADY_PUBLISHED") {
+      logStructured("WARN", "publisher_guard", publishResult.reason || "Skipped duplicate/already-published slot.", { pipelineId });
+      writeGitHubStepSummary(`## ⏭️ Publication Skipped Safely (${publishResult.state})\n\n${publishResult.reason || "Protected by durable publication ledger."}`);
+      process.exit(0);
+    }
+
+    if (publishResult.state === "RECONCILIATION_REQUIRED" || publishResult.state === "UNKNOWN_OUTCOME") {
+      logStructured("ERROR", "publisher_reconcile", publishResult.reason || "Ambiguous outcome; reconciliation required.", { pipelineId });
+      writeGitHubStepSummary(`## ⚠️ LinkedIn Outcome Uncertain (${publishResult.state})\n\n${publishResult.reason || "Verify activity manually before retrying."}`);
+      writeGitHubOutput("publish_attempted", "true");
+      process.exit(43);
+    }
+
     // Explicit Validation of LinkedIn Response
     if (!publishResult.success) {
       throw new Error(`LinkedIn API responded with failure: ${publishResult.message || publishResult.reason}`);
     }
-    
+
     if (mode === PublishMode.LIVE && publishResult.mode === "SIMULATION") {
       throw new Error("Requested LIVE publishing mode but LinkedIn publisher returned SIMULATION mode.");
     }
@@ -682,24 +716,35 @@ ${mediumPublishResult ? `- **Medium Article URL**: [View Medium Article](${mediu
   });
 
   const isSim = publishResult.mode === "SIMULATION";
-  await notificationService.sendAutomationNotification({
-    title: isSim ? "Daily Swarm Pipeline Executed (Simulation Sandbox)" : "Daily Swarm Pipeline Published Successfully",
-    status: "SUCCESS",
-    pipelineId,
-    message: isSim ? "Content swarm generated and tested post payload in Simulation Mode." : "Content swarm successfully generated, verified, and published post to LinkedIn.",
-    topicTitle: swarmResult.topic.title,
-    qualityScore: swarmResult.review?.overallScore || 90,
-    durationSeconds: Math.round(durationMs / 1000),
-    publishMode: publishResult.mode,
-    postUrl: publishResult.url,
-  });
+  try {
+    await notificationService.sendAutomationNotification({
+      title: isSim ? "Daily Swarm Pipeline Executed (Simulation Sandbox)" : "Daily Swarm Pipeline Published Successfully",
+      status: "SUCCESS",
+      pipelineId,
+      message: isSim ? "Content swarm generated and tested post payload in Simulation Mode." : "Content swarm successfully generated, verified, and published post to LinkedIn.",
+      topicTitle: swarmResult.topic.title,
+      qualityScore: swarmResult.review?.overallScore || 90,
+      durationSeconds: Math.round(durationMs / 1000),
+      publishMode: publishResult.mode,
+      postUrl: publishResult.url,
+    });
+  } catch (notifErr: any) {
+    // Notification failures after confirmed external publish MUST NEVER fail or retry the publication!
+    logStructured("WARN", "notification_warning", `PUBLISHED_WITH_NOTIFICATION_WARNING: ${notifErr?.message || "Notification error"}`, { pipelineId });
+    if (publishResult.publicationId) {
+      await publicationLedgerStore.updateNotificationAndSubStatuses(publishResult.publicationId, "WARNING", {
+        telegramNotification: "FAILED",
+      }).catch(() => {});
+    }
+  }
 
   process.exit(0);
 }
 
 main().catch(async (err) => {
-  logStructured("ERROR", "fatal", `Pipeline failed with error: ${err.message}`, { stack: err.stack });
-  console.error("\n❌ Pipeline failed with error:", err.message);
+  const safeErrMsg = redactSecrets(err?.message || "Unknown error");
+  logStructured("ERROR", "fatal", `Pipeline failed with error: ${safeErrMsg}`, { stack: redactSecrets(err?.stack || "") });
+  console.error("\n❌ Pipeline failed with error:", safeErrMsg);
   writeGitHubOutput("status", "failure");
   writeGitHubOutput("published", String(linkedInConfirmed));
   if (publishStarted) {
@@ -709,20 +754,23 @@ main().catch(async (err) => {
       : "LinkedIn outcome needs verification. Check activity before retrying.");
     process.exit(43); // Never retry a potentially completed external write.
   }
-  writeGitHubOutput("error", err.message);
+  writeGitHubOutput("error", safeErrMsg);
   if (claimAttempted) process.exit(43);
 
-  await notificationService.sendAutomationNotification({
-    title: "Daily Swarm Pipeline Encountered Error",
-    status: "ERROR",
-    message: "An unhandled error occurred during pipeline execution.",
-    errorMessage: err.message,
-  });
+  try {
+    await notificationService.sendAutomationNotification({
+      title: "Daily Swarm Pipeline Encountered Error",
+      status: "ERROR",
+      message: "An unhandled error occurred during pipeline execution.",
+      errorMessage: safeErrMsg,
+    });
+  } catch {
+    // Best-effort notification
+  }
 
-  // Check if error is a fatal authentication error (401, Invalid Token, Expired)
-  const isAuthError = /401|unauthorized|invalid.*token|token.*invalid|EXPIRED_ACCESS_TOKEN|MissingAccessTokenError/i.test(err.message || "");
+  const isAuthError = /401|unauthorized|invalid.*token|token.*invalid|EXPIRED_ACCESS_TOKEN|MissingAccessTokenError/i.test(safeErrMsg);
   if (isAuthError) {
-    process.exit(42); // Special exit code 42 to signal non-retryable auth failure
+    process.exit(42);
   }
 
   process.exit(1);

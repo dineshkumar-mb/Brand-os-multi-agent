@@ -35,8 +35,21 @@ jobs:
       - name: Generate Prisma Database Client
         run: pnpm --filter @brand-os/database db:generate
 
+      - name: Typecheck All Workspace Packages
+        run: pnpm -r typecheck
+
       - name: Build All Monorepo Workspace Packages
         run: pnpm -r build
 
       - name: Run Master Agent Unit & Growth Tests
         run: pnpm --filter @brand-os/agents test
+
+      - name: Run Intelligence & API Test Suites
+        run: |
+          pnpm --filter @brand-os/intelligence test
+          pnpm --filter @brand-os/api test
+
+      - name: Run LinkedIn Content & Publication Safety Tests
+        run: |
+          node --experimental-strip-types --test scratch/__tests__/linkedin-content.node.cjs
+          node --experimental-strip-types --test scratch/__tests__/publish-safety.node.cjs

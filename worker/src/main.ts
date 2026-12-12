@@ -52,7 +52,11 @@ for (const envPath of possibleEnvPaths) {
 
 import { scheduleConfig } from "@brand-os/scheduler";
 import { agentOrchestrator } from "@brand-os/agents";
-import { notificationService, automationTracker } from "@brand-os/shared";
+import { setGlobalPublicationLedger } from "@brand-os/publisher";
+import { publicationLedgerStore } from "@brand-os/database";
+import { notificationService, automationTracker, redactSecrets } from "@brand-os/shared";
+
+setGlobalPublicationLedger(publicationLedgerStore as any);
 
 const cfg = scheduleConfig.getConfig();
 console.log("[Worker Service] Starting Career Brand OS Background Worker...");
@@ -135,42 +139,47 @@ async function runScheduledPipeline(triggerSource: "AUTONOMOUS_WORKER_SCHEDULER"
         publishedPlatforms: [isSimulation ? "SIMULATION" : "LinkedIn"],
       });
 
-      await notificationService.sendAutomationNotification({
-        title: `✅ CAREER BRAND OS — ${dayName} Worker Run (${isSimulation ? "Simulation" : "Published"})`,
-        status: "SUCCESS",
-        pipelineId: result.pipelineId,
-        message: isSimulation
-          ? `${dayName} worker content pipeline ran in Simulation mode. Post validated.`
-          : `${dayName} post successfully published to LinkedIn via autonomous worker!`,
-        topicTitle: result.topic?.title,
-        qualityScore: overallScore,
-        freshnessScore: qg?.trendFreshness,
-        noveltyScore: qg?.topicNovelty,
-        careerSignalScore: qg?.careerSignal,
-        visualNoveltyScore: qg?.visualNovelty,
-        experienceMatchScore: qg?.experienceMatch,
-        durationSeconds,
-        publishMode: pubMode,
-        postUrl: pubResult?.url,
-      });
+      try {
+        await notificationService.sendAutomationNotification({
+          title: `✅ CAREER BRAND OS — ${dayName} Worker Run (${isSimulation ? "Simulation" : "Published"})`,
+          status: "SUCCESS",
+          pipelineId: result.pipelineId,
+          message: isSimulation
+            ? `${dayName} worker content pipeline ran in Simulation mode. Post validated.`
+            : `${dayName} post successfully published to LinkedIn via autonomous worker!`,
+          topicTitle: result.topic?.title,
+          qualityScore: overallScore,
+          freshnessScore: qg?.trendFreshness,
+          noveltyScore: qg?.topicNovelty,
+          careerSignalScore: qg?.careerSignal,
+          visualNoveltyScore: qg?.visualNovelty,
+          experienceMatchScore: qg?.experienceMatch,
+          durationSeconds,
+          publishMode: pubMode,
+          postUrl: pubResult?.url,
+        });
+      } catch (notifErr: any) {
+        console.warn("[Worker Service ⚠️] Post published, notification warning:", redactSecrets(notifErr?.message));
+      }
     }
   } catch (err: any) {
     const durationMs = Date.now() - startTime;
-    console.error(`[Worker Service] [${triggerSource}] Unhandled Error:`, err.message, err.stack);
+    const safeErr = redactSecrets(err?.message || "Worker error");
+    console.error(`[Worker Service] [${triggerSource}] Unhandled Error:`, safeErr);
 
     automationTracker.recordRun({
       pipelineId: `err_${Date.now()}`,
       timestamp: now.toISOString(),
       durationMs,
       status: "ERROR",
-      errorMessage: err.message,
+      errorMessage: safeErr,
     });
 
     await notificationService.sendAutomationNotification({
       title: "❌ CAREER BRAND OS — Worker Pipeline Error",
       status: "ERROR",
       message: `An error occurred during worker scheduled execution on ${dayName}.`,
-      errorMessage: `${err.message}\n\nStack: ${err.stack?.substring(0, 400) || "N/A"}`,
+      errorMessage: safeErr,
       durationSeconds: Math.round(durationMs / 1000),
     });
   } finally {
