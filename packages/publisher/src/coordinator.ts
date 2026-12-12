@@ -57,6 +57,10 @@ export interface CoordinatedPublishRequest {
   verifiedEvidenceTexts?: string[];
   allowMockTransportInTest?: boolean;
   ledger?: IPublicationLedger;
+  historyTracker?: {
+    reloadHistory: () => Array<{ platform?: string; fullText?: string; title?: string }>;
+    addPublishedPost?: (record: any) => void;
+  };
   fetchImpl?: typeof fetch;
   notificationDispatcher?: (event: {
     eventId: string;
@@ -210,20 +214,6 @@ export class PublicationCoordinator {
 
     const fetchFn = req.fetchImpl || fetch;
     const inTestEnv = Boolean(process.env.VITEST || process.env.NODE_ENV === "test");
-    let ledger = req.ledger;
-    if (!ledger) {
-      if (inTestEnv && isMockFetchFunction(fetchFn)) {
-        ledger = mockFetchLedgerMap.get(fetchFn);
-        if (!ledger) {
-          ledger = new FilePublicationLedger(
-            path.join(os.tmpdir(), `brandos-vitest-mock-${process.pid}-${crypto.randomBytes(4).toString("hex")}.json`)
-          );
-          mockFetchLedgerMap.set(fetchFn, ledger);
-        }
-      } else {
-        ledger = getGlobalPublicationLedger();
-      }
-    }
 
     const envModeRaw = process.env.PUBLISH_MODE?.toUpperCase();
     const requestedMode: PublishMode =
@@ -235,7 +225,7 @@ export class PublicationCoordinator {
         : PublishMode.AUTO);
 
     // Step 1: Test / Security Gate — live network requests are blocked in Vitest/test unless fetch is explicitly mocked!
-    const inTest = Boolean(process.env.VITEST || process.env.NODE_ENV === "test");
+    const inTest = inTestEnv;
     const hasMockTransport = Boolean(req.allowMockTransportInTest && req.fetchImpl) || isMockFetchFunction(globalThis.fetch);
     const canUseNetwork = !inTest || hasMockTransport;
 
@@ -265,6 +255,49 @@ export class PublicationCoordinator {
     const isLiveExecution =
       canUseNetwork &&
       (requestedMode === PublishMode.LIVE || (requestedMode === PublishMode.AUTO && Boolean(tokenForPlatform)));
+
+    let ledger = req.ledger;
+    if (!ledger) {
+      if (inTestEnv && isMockFetchFunction(fetchFn)) {
+        ledger = mockFetchLedgerMap.get(fetchFn);
+        if (!ledger) {
+          ledger = new FilePublicationLedger(
+            path.join(os.tmpdir(), `brandos-vitest-mock-${process.pid}-${crypto.randomBytes(4).toString("hex")}.json`)
+          );
+          mockFetchLedgerMap.set(fetchFn, ledger);
+        }
+      } else {
+        try {
+          ledger = getGlobalPublicationLedger({ requireDistributed: isLiveExecution && !inTestEnv });
+        } catch (ledgerErr: any) {
+          throw new PublicationGuardError(
+            "RESERVATION_STORAGE_UNAVAILABLE",
+            PublicationState.FAILED_PERMANENT,
+            ledgerErr?.message || "Distributed PostgreSQL publication ledger is not bound."
+          );
+        }
+      }
+    }
+    if (!ledger) {
+      throw new PublicationGuardError(
+        "RESERVATION_STORAGE_UNAVAILABLE",
+        PublicationState.FAILED_PERMANENT,
+        "Durable reservation ledger is unavailable; failing closed before external publication."
+      );
+    }
+    if (
+      isLiveExecution &&
+      !inTestEnv &&
+      !(req.allowMockTransportInTest && req.fetchImpl) &&
+      typeof (ledger as any).getStorageMode === "function" &&
+      (ledger as any).getStorageMode() === "file"
+    ) {
+      throw new PublicationGuardError(
+        "RESERVATION_STORAGE_UNAVAILABLE",
+        PublicationState.FAILED_PERMANENT,
+        "Refusing LIVE publication against file-based ledger. Shared PostgreSQL ledger is required."
+      );
+    }
 
     // Step 2: Account resolution
     let accountId = (req.accountId || req.organizationId || "").trim();
@@ -344,7 +377,8 @@ export class PublicationCoordinator {
 
     // Step 4 & 6 & 7: Technical credibility, internal repetition, historical & near-duplicate validation
     // Notice forceRun NEVER bypasses content duplication or quality validation!
-    const historyRecords = postHistoryTracker
+    const activeHistoryTracker = req.historyTracker || postHistoryTracker;
+    const historyRecords = activeHistoryTracker
       .reloadHistory()
       .filter((r) => !r.platform || r.platform === req.platform);
     const previousTexts = historyRecords
@@ -635,6 +669,7 @@ export class PublicationCoordinator {
         };
 
         // Mark submitted right before the first live POST attempt!
+        // Fail closed if authoritative storage cannot persist submission stamp.
         await ledger.markSubmitting(activePubId);
         subStatuses.linkedin = "RESERVED";
 
@@ -1016,7 +1051,8 @@ export class PublicationCoordinator {
 
     // Step 13: Independent history persistence (non-fatal to publication truth!)
     try {
-      postHistoryTracker.addPublishedPost({
+      const historyTarget = req.historyTracker || postHistoryTracker;
+      historyTarget.addPublishedPost?.({
         id: externalId,
         title: req.content.title || "Engineering Note",
         platform: req.platform,

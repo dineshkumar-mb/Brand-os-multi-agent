@@ -646,9 +646,27 @@ export function setGlobalPublicationLedger(ledger: IPublicationLedger): void {
   globalLedgerInstance = ledger;
 }
 
-export function getGlobalPublicationLedger(): IPublicationLedger {
+export class DistributedLedgerNotConfiguredError extends Error {
+  public readonly code = "RESERVATION_STORAGE_UNAVAILABLE";
+
+  constructor(message: string) {
+    super(message);
+    this.name = "DistributedLedgerNotConfiguredError";
+  }
+}
+
+export function getGlobalPublicationLedger(options?: { requireDistributed?: boolean }): IPublicationLedger {
   if (!globalLedgerInstance) {
     const inTest = Boolean(process.env.VITEST || process.env.NODE_ENV === "test");
+    const isProdOrLive =
+      process.env.NODE_ENV === "production" || process.env.PUBLISH_MODE?.toUpperCase() === "LIVE";
+
+    if ((options?.requireDistributed || isProdOrLive) && !inTest) {
+      throw new DistributedLedgerNotConfiguredError(
+        "Distributed PostgreSQL publication ledger is not bound. Refusing live publication without authoritative database storage."
+      );
+    }
+
     const defaultPath = inTest
       ? path.join(os.tmpdir(), `brandos-vitest-ledger-${process.pid}-${crypto.randomBytes(4).toString("hex")}.json`)
       : undefined;
