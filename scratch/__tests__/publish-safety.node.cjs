@@ -1,42 +1,80 @@
+// Standalone Node test suite for CI & multi-process concurrency verification
+// Run with Node 22: node --experimental-strip-types --test scratch/__tests__/publish-safety.node.cjs
+const test = require("node:test");
 const assert = require("node:assert/strict");
-const { execFileSync } = require("node:child_process");
-const { mkdtempSync, rmSync, readFileSync } = require("node:fs");
-const { tmpdir } = require("node:os");
-const { join } = require("node:path");
-const { test } = require("node:test");
-const { acquirePublishClaim, claimPath } = require("../publish-claim.cjs");
-const { mayAutoPublish } = require("../../packages/agents/src/publish-safety.ts");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { spawn } = require("node:child_process");
 
-test("Vitest never enables publishing even when dummy provider tokens are present", () => {
-  const tokens = { LINKEDIN_ACCESS_TOKEN: "dummy", DEVTO_API_KEY: "dummy", PUBLISH_MODE: "LIVE" };
-  assert.equal(mayAutoPublish(true, { ...tokens, VITEST: "true", NODE_ENV: "production" }), false);
-  assert.equal(mayAutoPublish(true, { ...tokens, NODE_ENV: "test" }), false);
-  assert.equal(mayAutoPublish(false, tokens), false);
-  assert.equal(mayAutoPublish(true, tokens), true);
+const { FilePublicationLedger } = require("../../packages/publisher/src/ledger-adapter.ts");
+const {
+  computeContentFingerprints,
+  validateTechnicalContentQuality,
+  redactSecrets,
+} = require("../../packages/shared/src/publication-safety.ts");
+
+test("real OS multi-process workers acquire strictly one atomic reservation on shared ledger", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "brandos-multiproc-"));
+  const ledgerPath = path.join(dir, "ledger.json");
+  const fp = computeContentFingerprints("Multi-process OS lock check for BrandOS durable publication ledger.");
+
+  const workerScript = `
+    const { FilePublicationLedger } = require(${JSON.stringify(path.resolve(__dirname, "../../packages/publisher/src/ledger-adapter.ts"))});
+    (async () => {
+      const ledger = new FilePublicationLedger(${JSON.stringify(ledgerPath)});
+      const res = await ledger.reservePublication({
+        platform: "LINKEDIN",
+        accountId: "urn:li:person:multiproc",
+        scheduleSlot: "Asia/Kolkata:2027-02-01:daily",
+        publicationDate: "2027-02-01",
+        originalContentHash: ${JSON.stringify(fp.exactContentHash)},
+        normalizedContentHash: ${JSON.stringify(fp.normalizedContentHash)},
+        semanticFingerprint: ${JSON.stringify(fp.semanticFingerprint)},
+      });
+      process.stdout.write(JSON.stringify({ acquired: res.acquired, outcome: res.outcome }));
+    })();
+  `;
+
+  try {
+    const children = Array.from({ length: 6 }, () =>
+      new Promise((resolve, reject) => {
+        const child = spawn(process.execPath, ["--experimental-strip-types", "-e", workerScript], {
+          stdio: ["ignore", "pipe", "pipe"],
+        });
+        let out = "";
+        let err = "";
+        child.stdout.on("data", (d) => (out += d));
+        child.stderr.on("data", (d) => (err += d));
+        child.on("close", (code) => {
+          if (code !== 0) reject(new Error(`Worker exited ${code}: ${err}`));
+          else resolve(JSON.parse(out));
+        });
+      })
+    );
+
+    const results = await Promise.all(children);
+    const acquiredCount = results.filter((r) => r.acquired).length;
+    assert.equal(acquiredCount, 1);
+
+    const ledger = new FilePublicationLedger(ledgerPath);
+    const records = await ledger.listRecords();
+    assert.equal(records.length, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
-test("two checkouts cannot both claim one day; a history failure leaves the next run blocked", (t) => {
-  const root = mkdtempSync(join(tmpdir(), "brand-publish-claim-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const git = (cwd, ...args) => execFileSync("git", args, { cwd, stdio: "pipe" }).toString();
-  const origin = join(root, "origin.git");
-  git(root, "init", "--bare", "-b", "main", origin);
-  git(root, "clone", origin, "seed");
-  const seed = join(root, "seed");
-  git(seed, "-c", "user.name=test", "-c", "user.email=test@example.invalid", "commit", "--allow-empty", "-m", "seed");
-  git(seed, "push", "origin", "HEAD");
-  for (const dir of ["first", "stale"]) git(root, "clone", origin, dir);
-  const day = "2026-12-12";
-  const publish = { calls: 0 };
-  function simulate(cwd, pipelineId) {
-    acquirePublishClaim({ cwd, day, pipelineId });
-    publish.calls++; // mocked external side effect
-    throw new Error("simulated history write failure");
-  }
-  assert.throws(() => simulate(join(root, "first"), "first"), /history write failure/);
-  assert.throws(() => simulate(join(root, "stale"), "stale"), /Could not confirm/);
-  git(root, "clone", origin, "fresh");
-  assert.throws(() => simulate(join(root, "fresh"), "fresh"), /already claimed/);
-  assert.equal(JSON.parse(readFileSync(join(root, "fresh", claimPath(day)), "utf8")).pipelineId, "first");
-  assert.equal(publish.calls, 1);
+test("evidence validator blocks fabricated metrics and employer misattribution", () => {
+  const metricRes = validateTechnicalContentQuality("Saved 40% sprint planning time on TaskFlow.");
+  assert.equal(metricRes.passed, false);
+
+  const empRes = validateTechnicalContentQuality("At Innotrat Labs, I built BrandOS autonomous publishing.");
+  assert.equal(empRes.passed, false);
+});
+
+test("secret redaction strips Bearer tokens and Postgres DSN passwords", () => {
+  const clean = redactSecrets("Authorization: Bearer secretTok123456789 postgres://u:pass123@localhost:5432/db");
+  assert.equal(clean.includes("secretTok123456789"), false);
+  assert.equal(clean.includes("pass123"), false);
 });
