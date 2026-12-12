@@ -44,14 +44,16 @@ jobs:
 
       - name: Verify Shared Production PostgreSQL Connectivity & Schema
         env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          REDIS_URL: ${{ secrets.REDIS_URL }}
-          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          DATABASE_URL: ${{ secrets['DATABASE_URL'] }}
+          REDIS_URL: ${{ secrets['REDIS_URL'] }}
+          JWT_SECRET: ${{ secrets['JWT_SECRET'] }}
         run: |
-          if [ -z "${DATABASE_URL:-}" ]; then
-            echo "FATAL: DATABASE_URL secret is missing. Failing closed before publishing."
-            exit 1
-          fi
+          for req_var in DATABASE_URL REDIS_URL JWT_SECRET; do
+            if [ -z "${!req_var:-}" ]; then
+              echo "FATAL: Required GitHub Secret '${req_var}' is missing or empty. Configure it in GitHub Repository Secrets before running LIVE pipeline."
+              exit 1
+            fi
+          done
           case "$DATABASE_URL" in
             *localhost*|*127.0.0.1*)
               echo "FATAL: Refusing localhost PostgreSQL connection in LIVE scheduled workflow."
@@ -83,9 +85,9 @@ jobs:
           NODE_ENV: production
           PUBLISH_MODE: LIVE
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          REDIS_URL: ${{ secrets.REDIS_URL }}
-          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          DATABASE_URL: ${{ secrets['DATABASE_URL'] }}
+          REDIS_URL: ${{ secrets['REDIS_URL'] }}
+          JWT_SECRET: ${{ secrets['JWT_SECRET'] }}
           NOTIFICATION_CHANNELS: "telegram"
 
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}

@@ -57,7 +57,7 @@ jobs:
 
       - name: Validate Production DATABASE_URL Configuration
         env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_URL: ${{ secrets['DATABASE_URL'] }}
         run: |
           if [ -z "${DATABASE_URL:-}" ]; then
             echo "FATAL: DATABASE_URL secret is not configured. Refusing migration."
@@ -73,7 +73,7 @@ jobs:
 
       - name: Generate Prisma Client & Check Migration Status
         env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_URL: ${{ secrets['DATABASE_URL'] }}
         run: |
           pnpm --filter @brand-os/database db:generate
           pnpm --filter @brand-os/database db:migrate:status || true
@@ -81,7 +81,7 @@ jobs:
       - name: Apply Versioned Prisma Migrations
         if: github.event.inputs.action == 'deploy'
         env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_URL: ${{ secrets['DATABASE_URL'] }}
         run: |
           pnpm --filter @brand-os/database db:migrate:deploy
           pnpm --filter @brand-os/database db:migrate:status

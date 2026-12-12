@@ -12,7 +12,9 @@ describe("TEST 8 — Production Workflow & Migration Configuration Safety Audit"
   it("ensures daily-automated-post.yml uses secrets.DATABASE_URL with no localhost fallback, no ephemeral services, and no db:push", () => {
     const content = readRepoFile(".github/workflows/daily-automated-post.yml");
 
-    expect(content).toContain("DATABASE_URL: ${{ secrets.DATABASE_URL }}");
+    expect(content).toMatch(/DATABASE_URL:\s*\$\{\{\s*secrets(?:\.DATABASE_URL|\['DATABASE_URL'\])\s*\}\}/);
+    expect(content).toMatch(/REDIS_URL:\s*\$\{\{\s*secrets(?:\.REDIS_URL|\['REDIS_URL'\])\s*\}\}/);
+    expect(content).toMatch(/JWT_SECRET:\s*\$\{\{\s*secrets(?:\.JWT_SECRET|\['JWT_SECRET'\])\s*\}\}/);
     expect(content).not.toMatch(/postgres:postgres@localhost/i);
     expect(content).not.toMatch(/postgresql:\/\/[^\n]*localhost:5432/i);
     expect(content).not.toContain("default_github_action_secret_token");
@@ -27,7 +29,7 @@ describe("TEST 8 — Production Workflow & Migration Configuration Safety Audit"
     const content = readRepoFile(".github/workflows/migrate-production-db.yml");
 
     expect(content).toContain("workflow_dispatch:");
-    expect(content).toContain("DATABASE_URL: ${{ secrets.DATABASE_URL }}");
+    expect(content).toMatch(/DATABASE_URL:\s*\$\{\{\s*secrets(?:\.DATABASE_URL|\['DATABASE_URL'\])\s*\}\}/);
     expect(content).toContain("db:migrate:deploy");
     expect(content).not.toMatch(/\bdb:push\b|prisma\s+db\s+push/i);
     expect(content).not.toMatch(/postgresql:\/\/[^\n]*localhost:5432/i);
