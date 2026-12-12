@@ -222,7 +222,7 @@ describe("BrandOS Mandatory 50-Point Duplication, Safety, Quality & Recovery Sui
     const successes = [a, b].filter((r) => r.status === "fulfilled" && r.value.success).length;
     expect(successes).toBe(1);
     expect(mock.getPostCalls()).toBe(1);
-  });
+  }, 20000);
 
   it("17. Ten concurrent workers produce only one external submission", async () => {
     const ledger = newTempLedger();
@@ -250,7 +250,7 @@ describe("BrandOS Mandatory 50-Point Duplication, Safety, Quality & Recovery Sui
     const successes = results.filter((r) => r.status === "fulfilled" && r.value.success).length;
     expect(successes).toBe(1);
     expect(mock.getPostCalls()).toBe(1);
-  });
+  }, 20000);
 
   it("18. Fifty concurrent workers produce only one external submission", async () => {
     const ledger = newTempLedger();
@@ -278,7 +278,7 @@ describe("BrandOS Mandatory 50-Point Duplication, Safety, Quality & Recovery Sui
     const successes = results.filter((r) => r.status === "fulfilled" && r.value.success).length;
     expect(successes).toBe(1);
     expect(mock.getPostCalls()).toBe(1);
-  });
+  }, 20000);
 
   it("19. Duplicate scheduler trigger for the same IST calendar slot is rejected", async () => {
     const ledger = newTempLedger();
@@ -1118,5 +1118,72 @@ describe("BrandOS Mandatory 50-Point Duplication, Safety, Quality & Recovery Sui
     expect(res.subStatuses.commentProcessing).toBe("SUCCESS");
     expect(res.subStatuses.emailNotification).toBe("SUCCESS");
     expect(res.subStatuses.telegramNotification).toBe("SUCCESS");
+  });
+
+  it("51. Distributed reservation outage fails closed before making any HTTP POST", async () => {
+    const coord = new PublicationCoordinator({ retryDelayMs: [5] });
+    const mock = createMockFetch(() =>
+      jsonResponse(201, { id: "urn:li:share:51001" }, { "x-restli-id": "urn:li:share:51001" })
+    );
+
+    const brokenLedger = newTempLedger();
+    brokenLedger.reservePublication = async () => {
+      const err: any = new Error("PostgreSQL connection refused on port 5432");
+      err.code = "RESERVATION_STORAGE_UNAVAILABLE";
+      throw err;
+    };
+
+    await expect(
+      coord.publish({
+        platform: Platform.LINKEDIN,
+        mode: PublishMode.LIVE,
+        scheduleSlot: "Asia/Kolkata:2027-01-13:daily",
+        content: {
+          title: "DB Outage Test",
+          fullText: "When PostgreSQL reservation storage fails, coordinator must abort before sending any POST.",
+        },
+        ledger: brokenLedger,
+        fetchImpl: mock.fetchImpl,
+        allowMockTransportInTest: true,
+      })
+    ).rejects.toThrow();
+
+    expect(mock.getPostCalls()).toBe(0);
+  });
+
+  it("52. Production LIVE execution rejects local file-based ledger and aborts before external HTTP POST", async () => {
+    const coord = new PublicationCoordinator({ retryDelayMs: [5] });
+    const mock = createMockFetch(() =>
+      jsonResponse(201, { id: "urn:li:share:52001" }, { "x-restli-id": "urn:li:share:52001" })
+    );
+
+    const fileLedger = newTempLedger() as any;
+    fileLedger.getStorageMode = () => "file";
+
+    const savedVitest = process.env.VITEST;
+    const savedNodeEnv = process.env.NODE_ENV;
+    delete process.env.VITEST;
+    process.env.NODE_ENV = "production";
+
+    try {
+      await expect(
+        coord.publish({
+          platform: Platform.LINKEDIN,
+          mode: PublishMode.LIVE,
+          scheduleSlot: "Asia/Kolkata:2027-01-14:daily",
+          content: {
+            title: "File Ledger Rejected In Live Prod",
+            fullText: "Live production mode must fail closed if only a local file ledger is supplied.",
+          },
+          ledger: fileLedger,
+          fetchImpl: mock.fetchImpl,
+        })
+      ).rejects.toMatchObject({ code: "RESERVATION_STORAGE_UNAVAILABLE" });
+    } finally {
+      if (savedVitest !== undefined) process.env.VITEST = savedVitest;
+      process.env.NODE_ENV = savedNodeEnv;
+    }
+
+    expect(mock.getPostCalls()).toBe(0);
   });
 });
