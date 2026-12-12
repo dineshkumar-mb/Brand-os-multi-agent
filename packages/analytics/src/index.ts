@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { HistoricalPostRecord, Platform } from "@brand-os/shared";
 
 export interface LinkedInProfileData {
@@ -114,57 +115,138 @@ const SEED_HISTORY: HistoricalPostRecord[] = [
 
 export class PostHistoryTracker {
   private history: HistoricalPostRecord[] = [];
-
   private isLoaded = false;
+  private corruptedFiles: string[] = [];
+  private readonly customHistoryFilePath?: string;
 
-  constructor() {
+  constructor(options?: { historyFilePath?: string }) {
+    this.customHistoryFilePath = options?.historyFilePath ? path.resolve(options.historyFilePath) : undefined;
     this.loadHistory();
+  }
+
+  public hasCorruptedHistory(): boolean {
+    return this.corruptedFiles.length > 0;
+  }
+
+  public getCorruptedFiles(): string[] {
+    return [...this.corruptedFiles];
   }
 
   public loadHistory() {
     this.isLoaded = true;
+    this.corruptedFiles = [];
     try {
-      const files = resolvePostHistoryFiles();
+      const files = this.customHistoryFilePath
+        ? (fs.existsSync(this.customHistoryFilePath) ? [this.customHistoryFilePath] : [])
+        : resolvePostHistoryFiles();
       const postMap = new Map<string, HistoricalPostRecord>();
-      const seenTitleDay = new Set<string>();
       for (const file of files) {
         try {
           const raw = fs.readFileSync(file, "utf-8");
           const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed)) {
-            for (const item of parsed) {
-              if (!item || !item.id || postMap.has(item.id)) continue;
-              const normTitle = (item.title || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-              const dayKey = (item.publishedAt || "").slice(0, 10);
-              const dedupKey = `${normTitle}_${dayKey}`;
-              if (normTitle && dayKey && seenTitleDay.has(dedupKey)) continue;
-              if (normTitle && dayKey) seenTitleDay.add(dedupKey);
-              postMap.set(item.id, item);
-            }
+          if (!Array.isArray(parsed)) {
+            this.corruptedFiles.push(file);
+            console.error(`[PostHistoryTracker ❌] Corrupted history format (expected array) in ${file}`);
+            continue;
           }
-        } catch {}
+          for (const item of parsed) {
+            if (!item || !item.id || postMap.has(item.id)) continue;
+            // Preserve all distinct external publication IDs (never discard duplicate title+date receipts)
+            postMap.set(item.id, item);
+          }
+        } catch (parseErr: any) {
+          this.corruptedFiles.push(file);
+          console.error(`[PostHistoryTracker ❌] Failed parsing history file ${file}:`, parseErr?.message);
+        }
       }
-      if (postMap.size > 0) {
+      if (this.corruptedFiles.length > 0 && postMap.size === 0) {
+        this.history = [];
+        return;
+      }
+      if (postMap.size > 0 || this.customHistoryFilePath) {
         this.history = Array.from(postMap.values()).sort(
           (a, b) => new Date(b.publishedAt || 0).getTime() - new Date(a.publishedAt || 0).getTime()
         );
         return;
       }
     } catch (err: any) {
-      console.warn("[PostHistoryTracker] Failed to load history from disk, using seed history:", err.message);
+      console.warn("[PostHistoryTracker] Failed to load history from disk:", err.message);
+      if (this.customHistoryFilePath) {
+        this.history = [];
+        return;
+      }
     }
     this.history = [...SEED_HISTORY];
     this.saveHistory();
   }
 
+  private getTargetHistoryFile(): string {
+    return this.customHistoryFilePath || PRIMARY_POST_HISTORY_FILE;
+  }
+
   private saveHistory() {
-    if (process.env.VITEST || process.env.NODE_ENV === "test") {
+    if (!this.customHistoryFilePath && (process.env.VITEST || process.env.NODE_ENV === "test")) {
       return;
     }
+    if (this.corruptedFiles.length > 0) {
+      console.warn("[PostHistoryTracker ⚠️] Refusing to overwrite corrupted history file automatically.");
+      return;
+    }
+    const targetFile = this.getTargetHistoryFile();
+    const lockFile = `${targetFile}.lock`;
+    let lockAcquired = false;
     try {
-      fs.writeFileSync(PRIMARY_POST_HISTORY_FILE, JSON.stringify(this.history, null, 2), "utf-8");
+      const dir = path.dirname(targetFile);
+      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+      const deadline = Date.now() + 5000;
+      while (Date.now() < deadline) {
+        try {
+          const fd = fs.openSync(lockFile, "wx");
+          fs.writeFileSync(fd, `${process.pid}`, "utf-8");
+          fs.closeSync(fd);
+          lockAcquired = true;
+          break;
+        } catch (err: any) {
+          if (err?.code !== "EEXIST") break;
+          // Merge latest on-disk records before rewriting if another writer updated concurrently
+          const startWait = Date.now();
+          while (Date.now() - startWait < 15) {
+            /* brief backoff */
+          }
+        }
+      }
+      // Merge existing on-disk records atomically so concurrent updates never clobber prior receipts
+      const merged = new Map<string, HistoricalPostRecord>();
+      if (fs.existsSync(targetFile)) {
+        try {
+          const existingDisk = JSON.parse(fs.readFileSync(targetFile, "utf-8"));
+          if (Array.isArray(existingDisk)) {
+            for (const rec of existingDisk) {
+              if (rec?.id) merged.set(rec.id, rec);
+            }
+          }
+        } catch {
+          // Do not overwrite corrupted file
+          return;
+        }
+      }
+      for (const rec of this.history) {
+        if (rec?.id) merged.set(rec.id, rec);
+      }
+      this.history = Array.from(merged.values()).sort(
+        (a, b) => new Date(b.publishedAt || 0).getTime() - new Date(a.publishedAt || 0).getTime()
+      );
+      const tmp = `${targetFile}.${process.pid}.${crypto.randomBytes(4).toString("hex")}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(this.history, null, 2), "utf-8");
+      fs.renameSync(tmp, targetFile);
     } catch (err: any) {
       console.warn("[PostHistoryTracker] Failed to save history to disk:", err.message);
+    } finally {
+      if (lockAcquired && fs.existsSync(lockFile)) {
+        try {
+          fs.unlinkSync(lockFile);
+        } catch {}
+      }
     }
   }
 
@@ -190,20 +272,11 @@ export class PostHistoryTracker {
     if (!this.isLoaded) {
       this.loadHistory();
     }
-    const normTitle = record.title.toLowerCase().replace(/[^a-z0-9]/g, "");
-    const normFull = (record.fullText || "").trim();
+    if (this.corruptedFiles.length > 0) {
+      throw new Error("Cannot append to corrupted post history file until repaired.");
+    }
     const publishedAt = record.publishedAt || new Date().toISOString();
-    const dayKey = publishedAt.slice(0, 10);
-
-    const existingDup = this.history.some((h) => {
-      if (record.id && h.id === record.id) return true;
-      const hTitle = (h.title || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-      const hDay = (h.publishedAt || "").slice(0, 10);
-      if (normTitle && hTitle === normTitle && hDay === dayKey) return true;
-      if (normFull.length > 40 && (h.fullText || "").trim() === normFull) return true;
-      return false;
-    });
-    if (existingDup) {
+    if (record.id && this.history.some((h) => h.id === record.id)) {
       return;
     }
 
@@ -219,13 +292,13 @@ export class PostHistoryTracker {
       fullText: record.fullText,
       publishedAt,
       engagementMetrics: record.engagementMetrics || {
-        impressions: Math.floor(180 + Math.random() * 150),
-        reactions: Math.floor(20 + Math.random() * 30),
-        comments: Math.floor(3 + Math.random() * 6),
-        shares: Math.floor(2 + Math.random() * 4),
-        saves: Math.floor(2 + Math.random() * 3),
-        profileVisits: Math.floor(8 + Math.random() * 12),
-        followersGained: Math.floor(3 + Math.random() * 6),
+        impressions: 0,
+        reactions: 0,
+        comments: 0,
+        shares: 0,
+        saves: 0,
+        profileVisits: 0,
+        followersGained: 0,
       },
     };
     this.history.unshift(newRecord);
@@ -255,11 +328,11 @@ export class AnalyticsService {
     const history = postHistoryTracker.getHistory();
     this.publishedPostsLog = history.slice(0, 20).map((p) => {
       const m: any = p.engagementMetrics || {};
-      const views = m.impressions || Math.floor(180 + Math.random() * 100);
-      const likes = m.reactions || Math.floor(views * 0.12);
-      const comments = m.comments || Math.floor(likes * 0.2);
-      const shares = m.shares || Math.floor(likes * 0.08);
-      const ctr = views > 0 ? Number((((likes + comments) / views) * 100).toFixed(2)) : 5.4;
+      const views = m.impressions || 0;
+      const likes = m.reactions || 0;
+      const comments = m.comments || 0;
+      const shares = m.shares || 0;
+      const ctr = views > 0 ? Number((((likes + comments) / views) * 100).toFixed(2)) : 0;
       return {
         id: p.id,
         title: p.title,
@@ -274,21 +347,15 @@ export class AnalyticsService {
   }
 
   public recordPublishedPost(post: { id?: string; title: string; fullText?: string; category?: string; framework?: string }) {
-    const estimatedViews = Math.floor(180 + Math.random() * 200);
-    const estimatedLikes = Math.floor(estimatedViews * 0.12);
-    const estimatedComments = Math.floor(estimatedLikes * 0.2);
-    const estimatedShares = Math.floor(estimatedComments * 0.5);
-    const estimatedCtr = Number((5.0 + Math.random() * 1.5).toFixed(2));
-
     this.publishedPostsLog.unshift({
       id: post.id || `post_${Date.now()}`,
       title: post.title,
       publishedAt: new Date(),
-      views: estimatedViews,
-      likes: estimatedLikes,
-      comments: estimatedComments,
-      shares: estimatedShares,
-      ctr: estimatedCtr,
+      views: 0,
+      likes: 0,
+      comments: 0,
+      shares: 0,
+      ctr: 0,
     });
 
     if (post.fullText) {

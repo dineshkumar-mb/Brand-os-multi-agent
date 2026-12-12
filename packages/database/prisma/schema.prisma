@@ -811,5 +811,114 @@ model VisualPerformanceHistory {
   @@map("visual_performance_histories")
 }
 
+// ==========================================
+// DURABLE PUBLICATION IDEMPOTENCY & OUTBOX
+// ==========================================
+
+enum PublicationLedgerState {
+  DRAFT
+  VALIDATING
+  REJECTED
+  APPROVED
+  RESERVED
+  PUBLISHING
+  PUBLISHED
+  PARTIALLY_COMPLETED
+  FAILED_RETRYABLE
+  FAILED_PERMANENT
+  SKIPPED_DUPLICATE
+  SKIPPED_ALREADY_PUBLISHED
+  UNKNOWN_OUTCOME
+  RECONCILIATION_REQUIRED
+}
+
+model PublicationLedger {
+  id                    String                 @id @default(uuid())
+  publicationId         String                 @unique
+  platform              String
+  accountId             String
+  organizationId        String?
+  pipelineId            String?
+  executionId           String?
+  scheduleSlot          String
+  publicationDate       String
+  scheduledTimezone     String                 @default("Asia/Kolkata")
+  contentId             String?
+  topicId               String?
+  projectId             String?
+  title                 String?
+  originalContentHash   String
+  normalizedContentHash String
+  semanticFingerprint   String
+  canonicalUrl          String?
+  imageHash             String?
+  publicationStatus     PublicationLedgerState @default(DRAFT)
+  attemptCount          Int                    @default(0)
+  externalPostId        String?
+  externalPostUrl       String?
+  providerRequestId     String?
+  reservedAt            DateTime?
+  leaseExpiresAt        DateTime?
+  leaseOwnerId          String?
+  leaseToken            String?
+  fencingVersion        Int                    @default(1)
+  submittedAt           DateTime?
+  publishedAt           DateTime?
+  lastAttemptAt         DateTime?
+  failureReason         String?                @db.Text
+  reconciliationStatus  String                 @default("NONE")
+  notificationStatus    String                 @default("PENDING")
+  subStatuses           Json?
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+
+  attempts              PublicationAttempt[]
+
+  @@unique([platform, accountId, scheduleSlot])
+  @@unique([platform, accountId, normalizedContentHash])
+  @@unique([platform, accountId, externalPostId])
+  @@index([platform, accountId, publicationDate])
+  @@index([publicationStatus])
+  @@map("publication_ledger")
+}
+
+model PublicationAttempt {
+  id              String            @id @default(uuid())
+  publicationId   String
+  attemptNumber   Int
+  workerId        String
+  stage           String
+  status          String
+  errorCategory   String?
+  errorMessage    String?           @db.Text
+  providerStatus  Int?
+  startedAt       DateTime          @default(now())
+  finishedAt      DateTime?
+
+  ledger          PublicationLedger @relation(fields: [publicationId], references: [publicationId], onDelete: Cascade)
+
+  @@index([publicationId])
+  @@map("publication_attempts")
+}
+
+model NotificationOutbox {
+  id            String    @id @default(uuid())
+  eventId       String    @unique
+  publicationId String
+  channel       String
+  eventType     String
+  status        String    @default("PENDING")
+  attempts      Int       @default(0)
+  payload       Json
+  lastError     String?   @db.Text
+  sentAt        DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([publicationId])
+  @@index([status])
+  @@map("notification_outbox")
+}
+
 
 

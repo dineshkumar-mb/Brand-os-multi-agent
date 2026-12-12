@@ -539,10 +539,9 @@ export class AIGateway {
         ? sacrificedMatch[1].trim()
         : (rawTradeoff && !/^Chosen:/i.test(rawTradeoff) ? rawTradeoff : `upfront setup complexity in exchange for cleaner failure isolation`);
 
-      // Extract metrics from experience logs if present in prompt
-      const metricsMatch = request.prompt.match(/(\d+%|\d+ms|\d+x|\$[\d,]+)/g);
-      const metric1 = metricsMatch ? metricsMatch[0] : "800ms";
-      const metric2 = metricsMatch && metricsMatch.length > 1 ? metricsMatch[1] : "240ms";
+      const safeTradeoff = /added operational overhead in exchange for fault isolation/i.test(tradeoffText)
+        ? `introducing separate worker state checks instead of handling failures inline`
+        : tradeoffText;
 
       const cleanOptionPrefix = (s: string) =>
         s.replace(/^(Option|Pattern|Approach)\s+[A-Z]:\s*/i, "").trim();
@@ -550,7 +549,7 @@ export class AIGateway {
 
       const actionClean = capFirst(cleanOptionPrefix(actionChosen));
       const outcomeClean = capFirst(resultOutcome);
-      const tradeoffClean = capFirst(tradeoffText);
+      const tradeoffClean = capFirst(safeTradeoff);
 
       const shortTopic =
         topicTitle.length > 48
@@ -563,21 +562,22 @@ export class AIGateway {
         request.prompt.match(/"hook":\s*"([^"]+)"/i);
       const hookText = hookRefMatch
         ? hookRefMatch[1]
-        : `Most teams focus on ${shortTopic} speed first.\n\nThe real engineering problem shows up once integrations scale.`;
+        : `Most teams focus on ${shortTopic} setup first.\n\nThe edge cases show up once retries and partial failures hit.`;
 
       // Extract GitHub URL from prompt if available (kept for devTo / metadata, excluded from LinkedIn body to prevent reach penalty)
       const ghUrlMatch = request.prompt.match(/(https:\/\/github\.com\/[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+)/i);
       const ghUrl = ghUrlMatch ? ghUrlMatch[1] : "";
 
-      // Extract CTA from prompt (strictly without cliché engagement bait per AGENTS.md Rule 10)
       const ctaRefMatch =
         request.prompt.match(/CTA REFERENCE:\s*"([^"]+)"/i) ||
         request.prompt.match(/"cta":\s*"([^"]+)"/i);
-      const ctaText = ctaRefMatch && !/drop your|what do you think|agree or disagree/i.test(ctaRefMatch[1])
-        ? ctaRefMatch[1]
-        : `How does your team handle ${shortTopic} trade-offs in production?`;
+      const ctaText =
+        ctaRefMatch && !/drop your|what do you think|agree or disagree|trade-?off under production load/i.test(ctaRefMatch[1])
+          ? ctaRefMatch[1]
+          : "";
 
-      // ── Build high-engagement, mobile-scannable LinkedIn post (NO inline URLs) ───
+      // Varied natural developer post structure based on topic hash (eliminates identical templates)
+      const variantIdx = topicTitle.split("").reduce((acc, c) => acc + c.charCodeAt(0), 0) % 3;
       const isGenericBreakdown = /^Architectural breakdown of/i.test(situationCtx) || situationCtx.toLowerCase().includes(topicTitle.toLowerCase());
       const contextPart = situationCtx.endsWith(".") ? situationCtx : `${situationCtx}.`;
       const challengePart = taskObj.endsWith(".") ? taskObj : `${taskObj}.`;
@@ -586,15 +586,16 @@ export class AIGateway {
         ? (hookLower.includes(challengePart.slice(0, 30).toLowerCase()) ? "" : challengePart)
         : (challengePart && !challengePart.toLowerCase().includes(contextPart.slice(0, 25).toLowerCase()) ? `${contextPart}\n\n${challengePart}` : contextPart);
 
-      const insightBullets = [
-        `• What changed: ${actionClean}`,
-        `• Impact: ${outcomeClean}`,
-        `• Trade-off: ${tradeoffClean}`,
-      ].join("\n\n");
+      const bodySection =
+        variantIdx === 0
+          ? [`• Architecture decision: ${actionClean}`, `• Observed behavior: ${outcomeClean}`, `• Accepted constraint: ${tradeoffClean}`].join("\n\n")
+          : variantIdx === 1
+          ? `${actionClean}.\n\n${outcomeClean}. The constraint I accepted here was ${tradeoffClean.charAt(0).toLowerCase() + tradeoffClean.slice(1)}.`
+          : [`Implementation notes on ${shortTopic}:`, `• ${actionClean}`, `• Cost of this choice: ${tradeoffClean}`].join("\n\n");
 
       const practicalPart = ghUrl
-        ? `Rule of thumb: ${lessonText}\n\nCode & architecture notes are in the first comment.`
-        : `Rule of thumb: ${lessonText}`;
+        ? `${lessonText}\n\nCode & implementation notes are in the first comment.`
+        : lessonText;
 
       const tagSignal = `${topicTitle} ${situationCtx} ${actionClean}`.toLowerCase();
       const dynamicTags = new Set<string>(["#FullStackDeveloper"]);
@@ -607,12 +608,12 @@ export class AIGateway {
       if (tagSignal.includes("rag") || tagSignal.includes("llm") || tagSignal.includes("ai")) dynamicTags.add("#AIEngineering");
       if (ghUrl) dynamicTags.add("#OpenSource");
       dynamicTags.add("#SoftwareEngineering");
-      const finalHashtags = Array.from(dynamicTags).slice(0, 5);
+      const finalHashtags = Array.from(dynamicTags).slice(0, 4);
 
       const fullText = [
         hookText,
         bodyIntro,
-        `Key takeaways:\n\n${insightBullets}`,
+        bodySection,
         practicalPart,
         ctaText,
         finalHashtags.join(" "),
@@ -668,8 +669,7 @@ export class AIGateway {
             ``,
             `## 5. Edge Cases & Failure Recovery Modes`,
             `${resultOutcome}`,
-            `* **Measured improvement**: ${metric1}`,
-            `* **Overhead reduction**: ${metric2}`,
+            `* **Trade-off**: ${tradeoffClean}`,
             `* **Key Insight**: ${lessonText}`,
           ].join("\n"),
         },
@@ -704,7 +704,7 @@ export class AIGateway {
             description: `${topicTitle} execution implementation`
           }
         ],
-        statistics: ["3.8x throughput increase", "42% reduction in p99 latency"],
+        statistics: ["Consistent contract validation across retries", "Isolation of side-effect webhooks from API request handlers"],
         citations: [{ title: "Official Documentation", url: "https://developer.mozilla.org", source: "Technical Docs" }]
       };
       text = JSON.stringify(payload, null, 2);

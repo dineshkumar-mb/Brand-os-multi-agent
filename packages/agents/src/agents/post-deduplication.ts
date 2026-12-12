@@ -6,6 +6,8 @@ import {
   LinkedInPostPayload,
   DevToArticlePayload,
   PostDeduplicationResult,
+  computeNearDuplicateSimilarity,
+  detectInternalContentDuplication,
 } from "@brand-os/shared";
 
 export class PostHistoryDeduplicationAgent {
@@ -138,9 +140,10 @@ export class PostHistoryDeduplicationAgent {
       }
     }
 
-    // 2. Framework & Core Technology Recency Cooldown Check (5 days)
+    // 2. Framework & Core Technology Recency Cooldown Check (distinct sub-problems in broad runtimes allowed)
     const targetFramework = (topic.framework || topic.category || "").trim().toLowerCase();
     let frameworkCooldownPassed = true;
+    const isBroadRuntime = ["node.js", "nodejs", "typescript", "javascript", "react", "ai engineering"].includes(targetFramework);
 
     if (targetFramework && targetFramework !== "architecture" && targetFramework !== "system design") {
       for (const pastPost of this.history) {
@@ -148,8 +151,9 @@ export class PostHistoryDeduplicationAgent {
         if (pastFw && (pastFw === targetFramework || pastFw.includes(targetFramework) || targetFramework.includes(pastFw))) {
           const publishedAtMs = pastPost.publishedAt ? new Date(pastPost.publishedAt).getTime() : nowMs - 86400000;
           const daysAgo = Math.max(0, (nowMs - publishedAtMs) / (1000 * 60 * 60 * 24));
+          const titleSimForRuntime = this.jaccardSimilarity(post.title, pastPost.title);
 
-          if (daysAgo < this.frameworkCooldownDays) {
+          if (daysAgo < this.frameworkCooldownDays && (!isBroadRuntime || titleSimForRuntime >= 0.25)) {
             frameworkCooldownPassed = false;
             const violationMsg = `Framework/Technology Cooldown Violation: '${topic.framework || topic.category}' was used in post "${pastPost.title}" ${daysAgo.toFixed(1)} days ago (Minimum cooldown: ${this.frameworkCooldownDays} days).`;
             cooldownViolations.push(violationMsg);
@@ -157,6 +161,27 @@ export class PostHistoryDeduplicationAgent {
             break;
           }
         }
+      }
+    }
+
+    // 2b. Layer 5 Intra-post repetition & multi-shingle normalized near-duplicate checks
+    const internalDups = detectInternalContentDuplication(post.fullText || "");
+    for (const dup of internalDups) {
+      rejectionReasons.push(`INTERNAL_REPETITION: ${dup.detail}`);
+    }
+
+    for (const pastPost of this.history.slice(0, 60)) {
+      if (!pastPost.fullText) continue;
+      const near = computeNearDuplicateSimilarity(post.fullText || "", pastPost.fullText);
+      if (near.exactNormalizedMatch) {
+        rejectionReasons.push(`EXACT_NORMALIZED_DUPLICATE: Normalized content matches historical post "${pastPost.title}".`);
+        break;
+      }
+      if (near.weightedSimilarity >= 0.75 && (post.fullText || "").length >= 120 && pastPost.fullText.length >= 120) {
+        rejectionReasons.push(
+          `NEAR_DUPLICATE_BODY: Weighted shingle/cosine similarity (${near.weightedSimilarity.toFixed(2)}) matches historical post "${pastPost.title}".`
+        );
+        break;
       }
     }
 

@@ -172,6 +172,7 @@ app.post("/api/v1/notifications/test", async (_req: Request, res: Response) => {
 // Publishing & Jobs Routes
 app.post("/api/v1/publish", (req, res) => publishController.publishContent(req, res));
 app.post("/api/v1/schedule", (req, res) => publishController.scheduleContent(req, res));
+app.get("/api/v1/publications/ledger", (req, res) => publishController.getLedger(req, res));
 
 // ── DEPRECATED: /cron-daily ────────────────────────────────────────────────
 // This endpoint has been RETIRED. Content no longer runs daily.
@@ -346,6 +347,8 @@ app.get("/api/v1/schedule/cron-weekly", async (_req: Request, res: Response) => 
       durationSeconds,
       publishMode: pubMode,
       postUrl: pubResult?.url,
+    }).catch((notifErr: any) => {
+      console.warn("[Twice-Weekly Cron ⚠️] Published successfully, notification warning:", notifErr?.message);
     });
 
     return res.json({

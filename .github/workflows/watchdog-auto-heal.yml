@@ -178,7 +178,11 @@ jobs:
               -H "Accept: application/vnd.github.v3+json" \
               "https://api.github.com/repos/$REPO/actions/jobs/$FAILED_JOB_ID/logs" | tail -n 250 2>/dev/null || echo "")
 
-            if echo "$JOB_LOG" | grep -qi "401\|INVALID_ACCESS_TOKEN\|EXPIRED_ACCESS_TOKEN\|MissingAccessTokenError\|Unauthorized"; then
+            if echo "$JOB_LOG" | grep -qi "RECONCILIATION_REQUIRED\|UNKNOWN_OUTCOME\|LEASE_OWNERSHIP_LOST\|exit code 43\|exit code 44\|Publish outcome is uncertain\|Verify LinkedIn activity"; then
+              echo "WARNING: Ambiguous/fenced/post-publish state detected; blocking automatic retry."
+              HISTORY_FAILED="true"
+            fi
+            if echo "$JOB_LOG" | grep -qi "RESERVATION_STORAGE_UNAVAILABLE\|DATABASE_URL secret is missing\|Refusing localhost PostgreSQL\|401\|INVALID_ACCESS_TOKEN\|EXPIRED_ACCESS_TOKEN\|MissingAccessTokenError\|Unauthorized"; then
               echo "CRITICAL: Authentication error detected in latest failed run logs."
               IS_AUTH_ERROR="true"
             fi

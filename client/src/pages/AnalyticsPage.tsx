@@ -71,11 +71,11 @@ export const AnalyticsPage: React.FC = () => {
     },
     {
       postIndex: 3,
-      suggestedTopic: "Designing Columnar Analytics Schema for Sub-Second Query Performance",
+      suggestedTopic: "Designing Columnar Analytics Schemas for Time-Series Workloads",
       suggestedCategory: "PERFORMANCE",
       suggestedFormat: "BENCHMARK_ANALYSIS",
       suggestedVisualType: "BENCHMARK_CHART",
-      rationale: "Benchmark chart visuals achieve peak share and save rates across senior audience segments.",
+      rationale: "Architecture walkthroughs with clear trade-off diagrams invite focused technical feedback.",
     },
   ];
 
@@ -83,10 +83,10 @@ export const AnalyticsPage: React.FC = () => {
     {
       action: "INCREASE",
       target: "SYSTEM_DESIGN",
-      reason: "Category 'SYSTEM_DESIGN' generated superior career signals (Weighted Career Score: 88/100).",
-      evidence: ["Recruiter inquiry rate = +35%", "Profile visit rate = 12%"],
-      confidence: 90,
-      sampleSize: 5,
+      reason: "System design breakdowns with verifiable project code consistently earn technical engagement.",
+      evidence: ["Tracks measured analytics only when synced"],
+      confidence: 85,
+      sampleSize: 0,
     },
     {
       action: "ROTATE_VISUAL",

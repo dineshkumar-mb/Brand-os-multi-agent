@@ -36,11 +36,11 @@ export class TradeoffEngine {
       tradeoffs.push({
         name: "Model Quality vs Inference Cost & Latency",
         dimensionA: "High-parameter frontier model (highest reasoning capability)",
-        dimensionB: "Distilled/Quantized local model (sub-100ms latency, zero API cost)",
+        dimensionB: "Distilled/Quantized local model (lower inference latency, zero external token API cost)",
         chosen: "Tiered routing with fast models for triage and frontier models for complex tool execution",
         sacrificed: "Architectural simplicity (requires routing state machine and fallback handling)",
         whenAlternativeBetter: "When workloads are offline batch processes where latency is secondary to raw reasoning depth",
-        engineeringRationale: "In real-time developer platforms, paying 3000ms latency on every simple request degrades user experience; tiering optimizes the p95 cost-latency curve."
+        engineeringRationale: "Routing simple classification tasks to smaller models saves token budget and keeps latency predictable."
       });
       tradeoffs.push({
         name: "Automation vs Deterministic Control",
@@ -59,7 +59,7 @@ export class TradeoffEngine {
         chosen: "Short TTL caching with write-through cache invalidation for hot paths",
         sacrificed: "Immediate strict consistency during cache propagation windows",
         whenAlternativeBetter: "When handling financial transactions where stale data constitutes a severity-1 defect",
-        engineeringRationale: "Offloading 90% of read traffic from PostgreSQL protects database connection pools under spike traffic."
+        engineeringRationale: "Serving hot lookups from Redis protects PostgreSQL connection pools under burst traffic."
       });
     } else if (text.includes("docker") || text.includes("k8s") || text.includes("container") || text.includes("cloud")) {
       tradeoffs.push({

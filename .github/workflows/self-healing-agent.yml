@@ -168,8 +168,13 @@ jobs:
             STRATEGY="HISTORY_ONLY"
             WAIT_SECONDS=0
             REASON="Recover the existing LinkedIn receipt and history without publishing again."
-          # Auth / token errors (Critical: non-recoverable via auto-retry)
-          elif echo "$DIAGNOSTIC_CONTENT" | grep -qi "401\|403\|unauthorized\|forbidden\|invalid.*token\|token.*invalid\|EXPIRED_ACCESS_TOKEN\|MissingAccessTokenError\|ACCESS_DENIED\|Not enough permissions"; then
+          # Reconciliation / Ambiguous / Non-retryable 43 outcome (never republish automatically!)
+          elif echo "$DIAGNOSTIC_CONTENT" | grep -qi "RECONCILIATION_REQUIRED\|UNKNOWN_OUTCOME\|exit code 43\|Verify LinkedIn activity\|Recover post history"; then
+            STRATEGY="HISTORY_ONLY"
+            WAIT_SECONDS=0
+            REASON="Ambiguous or post-publish state detected. Manual verification/history recovery only; auto-retry blocked."
+          # Auth / DB-config / token errors (Critical: non-recoverable via auto-retry)
+          elif echo "$DIAGNOSTIC_CONTENT" | grep -qi "RESERVATION_STORAGE_UNAVAILABLE\|LEASE_OWNERSHIP_LOST\|DATABASE_URL secret is missing\|Refusing localhost PostgreSQL\|401\|403\|unauthorized\|forbidden\|invalid.*token\|token.*invalid\|EXPIRED_ACCESS_TOKEN\|MissingAccessTokenError\|ACCESS_DENIED\|Not enough permissions"; then
             STRATEGY="AUTH_ERROR"
             WAIT_SECONDS=0
             REASON="Authentication/authorization error detected. Requires manual credential update in GitHub Secrets."

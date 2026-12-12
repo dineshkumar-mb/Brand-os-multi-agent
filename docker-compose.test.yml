@@ -1,0 +1,83 @@
+services:
+  postgres-test:
+    image: postgres:16-alpine
+    container_name: brandos-postgres-test
+    environment:
+      POSTGRES_USER: brandos_test
+      POSTGRES_PASSWORD: brandos_test_password
+      POSTGRES_DB: brandos_test_db
+    ports:
+      - "5433:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U brandos_test -d brandos_test_db"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+  redis-test:
+    image: redis:7-alpine
+    container_name: brandos-redis-test
+    ports:
+      - "6380:6379"
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  worker-a:
+    image: node:22-alpine
+    container_name: brandos-worker-a-test
+    profiles: ["workers"]
+    working_dir: /workspace
+    volumes:
+      - .:/workspace:ro
+      - worker_a_state:/tmp/worker-state
+    environment:
+      NODE_ENV: test
+      PUBLISH_MODE: LIVE
+      REQUIRE_POSTGRES_INTEGRATION: "true"
+      DATABASE_URL: postgresql://brandos_test:brandos_test_password@postgres-test:5432/brandos_test_db?schema=public
+      REDIS_URL: redis://redis-test:6379
+      BRAND_OS_STATE_DIR: /tmp/worker-state
+    depends_on:
+      postgres-test:
+        condition: service_healthy
+      redis-test:
+        condition: service_healthy
+    command:
+      - sh
+      - -c
+      - node packages/database/src/__tests__/spawned-db-worker.cjs --mode=container --worker=worker-a
+
+  worker-b:
+    image: node:22-alpine
+    container_name: brandos-worker-b-test
+    profiles: ["workers"]
+    working_dir: /workspace
+    volumes:
+      - .:/workspace:ro
+      - worker_b_state:/tmp/worker-state
+    environment:
+      NODE_ENV: test
+      PUBLISH_MODE: LIVE
+      REQUIRE_POSTGRES_INTEGRATION: "true"
+      DATABASE_URL: postgresql://brandos_test:brandos_test_password@postgres-test:5432/brandos_test_db?schema=public
+      REDIS_URL: redis://redis-test:6379
+      BRAND_OS_STATE_DIR: /tmp/worker-state
+    depends_on:
+      postgres-test:
+        condition: service_healthy
+      redis-test:
+        condition: service_healthy
+    command:
+      - sh
+      - -c
+      - node packages/database/src/__tests__/spawned-db-worker.cjs --mode=container --worker=worker-b
+
+volumes:
+  worker_a_state:
+  worker_b_state:

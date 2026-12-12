@@ -1,3 +1,5 @@
+import { getLocalDateInTimezone } from "@brand-os/shared";
+
 declare const process: any;
 
 // ============================================================
@@ -134,10 +136,8 @@ export class ScheduleConfig {
    * has already been executed (preventing duplicate runs).
    */
   public getIdempotencyKey(date: Date = new Date()): string {
-    const yyyy = date.getUTCFullYear();
-    const mm = String(date.getUTCMonth() + 1).padStart(2, "0");
-    const dd = String(date.getUTCDate()).padStart(2, "0");
-    return `career-brand-os:${yyyy}-${mm}-${dd}:scheduled-run`;
+    const localDate = getLocalDateInTimezone(date, this.config.timezone || "Asia/Kolkata");
+    return `career-brand-os:${this.config.timezone}:${localDate}:scheduled-run`;
   }
 
   /**
@@ -152,15 +152,13 @@ export class ScheduleConfig {
     history: Array<{ timestamp: string; status: string }>,
     date: Date = new Date()
   ): boolean {
-    const yyyy = date.getUTCFullYear();
-    const mm = String(date.getUTCMonth() + 1).padStart(2, "0");
-    const dd = String(date.getUTCDate()).padStart(2, "0");
-    const todayPrefix = `${yyyy}-${mm}-${dd}`;
+    const todayLocal = getLocalDateInTimezone(date, this.config.timezone || "Asia/Kolkata");
 
     return history.some((run) => {
-      const ranDate = run.timestamp?.substring(0, 10);
+      if (!run.timestamp) return false;
+      const runDateLocal = getLocalDateInTimezone(new Date(run.timestamp), this.config.timezone || "Asia/Kolkata");
       const wasCompleted = run.status === "SUCCESS" || run.status === "NO_POST_TODAY";
-      return ranDate === todayPrefix && wasCompleted;
+      return runDateLocal === todayLocal && wasCompleted;
     });
   }
 

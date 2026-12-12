@@ -76,16 +76,16 @@ export class HookEngine {
 
     // Mode-specific fallback angles when no specific build storyAngle is present
     if (storyMode === StoryMode.FAILURE_STORY) {
-      return `The ${cleanTitle} implementation passed unit tests.\n\nProduction concurrency broke it anyway.`;
+      return `The ${cleanTitle} path handled single happy-path requests cleanly.\n\nConcurrent retries revealed the missing lock boundary.`;
     }
     if (storyMode === StoryMode.PERFORMANCE_STORY) {
-      return `I assumed the database query in ${techName} was the bottleneck.\n\nRequest profiling proved otherwise.`;
+      return `I assumed the database query in ${techName} was the bottleneck.\n\nRequest profiling pointed to repeated synchronous parsing instead.`;
     }
     if (storyMode === StoryMode.CONTRARIAN_OBSERVATION) {
-      return `Adding extra caching to ${cleanTitle} actually hid the real bug longer.`;
+      return `Adding extra caching to ${cleanTitle} hid a state-staleness bug longer.`;
     }
     if (storyMode === StoryMode.TECH_DISCOVERY) {
-      return `The real payoff in ${techName} isn't the API syntax.\n\nIt's isolating failures before they cascade.`;
+      return `Most ${techName} issues I've debugged come down to unclear ownership across service boundaries.`;
     }
     if (storyMode === StoryMode.DECISION_STORY) {
       return `Keeping ${cleanTitle} inside a single synchronous route looked simpler.\n\nBreaking the boundary saved debugging hours later.`;
@@ -96,7 +96,7 @@ export class HookEngine {
         return `I expected ${techName} to be a straightforward integration.\n\nThe actual engineering challenge turned out to be how state transitions are handled across bounded contexts.`;
 
       case HookType.UNEXPECTED_FAILURE:
-        return `Our ${cleanTitle} integration test suite was completely green.\n\nThe workflow still failed under real load.`;
+        return `Local tests for ${cleanTitle} looked fine.\n\nRetries triggered from an upstream timeout exposed a duplicate side-effect gap.`;
 
       case HookType.ARCHITECTURE_QUESTION:
         return `When should an engineering architecture for ${cleanTitle} give up on synchronous execution?`;
@@ -106,42 +106,42 @@ export class HookEngine {
 
       case HookType.BUILD_EXPERIENCE:
         if (hasBuildMatch && realWorldProblem) {
-          return `While refactoring our ${topic.category} infrastructure, I ran into a state consistency problem I didn't expect.`;
+          return `While debugging ${topic.category} state updates, I ran into a consistency issue I did not expect upfront.`;
         }
-        return `While testing ${cleanTitle} in a staging environment, I ran into a concurrency issue that changed our implementation approach.`;
+        return `While testing ${cleanTitle}, I traced a subtle edge case in how retries and state updates interacted.`;
 
       case HookType.NEW_TECHNOLOGY:
-        return `${cleanTitle} introduced new architecture patterns.\n\nThe headline features are nice, but the underlying operational boundary is what actually matters.`;
+        return `${cleanTitle} introduced useful workflow patterns.\n\nThe headline features are nice, but the operational state boundary is what matters day to day.`;
 
       case HookType.DEBUGGING_STORY:
-        return `The telemetry logs pointed to network latency.\n\nThe system was actually failing due to thread pool exhaustion under heavy backpressure.`;
+        return `Initial logs in ${techName} pointed to downstream network timeouts.\n\nTracing execution showed lock contention on repeated sequential writes.`;
 
       case HookType.TRADEOFF:
-        return `There were two technically sound ways to structure ${techName}.\n\nNeither option was free.`;
+        return `There were two technically sound ways to structure ${techName}.\n\nNeither option came without operational trade-offs.`;
 
       case HookType.PERFORMANCE:
-        return `The initial feature implementation worked correctly.\n\nIt just didn't work fast enough to meet our p99 latency SLA under peak throughput.`;
+        return `The initial ${cleanTitle} flow worked functionally.\n\nUnder concurrent jobs, shared synchronous steps serialized work unnecessarily.`;
 
       case HookType.ARCHITECTURE_BOUNDARY:
-        return `This looked like a minor feature addition in ${techName}.\n\nUnder closer analysis, it required re-evaluating three separate service boundaries.`;
+        return `What looked like a small addition to ${techName} required redrawing the queue and API contract boundary.`;
 
       case HookType.METRIC_BREAKDOWN:
-        return `We benchmarked 10M requests through ${cleanTitle}.\n\nThe telemetry results surprised our entire engineering team.`;
+        return `Auditing ${cleanTitle} telemetry step by step showed where uncached calls compounded execution time.`;
 
       case HookType.HARD_TRUTH:
-        return `The hardest part of ${techName} isn't writing clean code.\n\nIt's defending the production trade-offs in front of tech leadership.`;
+        return `The hardest part of ${techName} isn't the library API.\n\nIt's deciding what state must stay durable across worker restarts.`;
 
       case HookType.CURIOSITY_GAP:
-        return `Most engineers adopt ${techName} for developer velocity.\n\nThe actual high-value advantage is architectural state isolation.`;
+        return `Engineers often adopt ${techName} for quick setup.\n\nThe real value comes from explicit state transitions you can inspect later.`;
 
       case HookType.ARCHITECTURAL_PARADOX:
-        return `Refactoring our ${cleanTitle} pipeline to synchronous execution counter-intuitively made it 4x faster.`;
+        return `Simplifying ${cleanTitle} back to synchronous execution removed two lock-contention bugs in local recovery tests.`;
 
       case HookType.BEFORE_AFTER_TRANSFORMATION:
-        return `6 months ago, our ${techName} service suffered p99 latency spikes of 1200ms.\n\nHere is what changed after we refactored the execution path.`;
+        return `Early versions of our ${techName} handler coupled external requests directly to inline notifications.\n\nSplitting them changed recovery completely.`;
 
       case HookType.TELEMETRY_TRAP:
-        return `Our monitoring dashboards reported CPU usage at 18%.\n\nOur ${techName} background workers were actually starving due to thread pool deadlocks.`;
+        return `Clean HTTP status codes can mask partial failures in ${techName} unless intermediate steps record durable receipts.`;
 
       default:
         return `I expected one thing from ${techName}. Production telemetry revealed something completely different.`;

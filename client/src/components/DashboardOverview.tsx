@@ -44,19 +44,19 @@ export const DashboardOverview: React.FC = () => {
   };
 
   const kpis = dashboardData?.kpis || {
-    totalViews: 69638,
-    followersGained: 2574,
-    profileViewers: 123,
-    searchAppearances: 222,
-    impressionsChangePercent: "+18.4%",
-    followersChangePercent: "+4.2%",
-    profileViewersChangePercent: "+48%",
-    searchAppearancesChangePercent: "+12%",
-    weeklyPosts: 2,
-    weeklyComments: 9,
-    currentRangeLabel: "Sep 24–Sep 30",
+    totalViews: 0,
+    followersGained: 0,
+    profileViewers: 0,
+    searchAppearances: 0,
+    impressionsChangePercent: "0%",
+    followersChangePercent: "0%",
+    profileViewersChangePercent: "0%",
+    searchAppearancesChangePercent: "0%",
+    weeklyPosts: 0,
+    weeklyComments: 0,
+    currentRangeLabel: "Last 7 days",
     priorRangeLabel: "vs. prior 7 days",
-    searchAppearancesLabel: "Search appearances (Sep 24–Sep 30)",
+    searchAppearancesLabel: "Search appearances (7 days)",
   };
 
   const chartData = dashboardData?.timeSeries || [

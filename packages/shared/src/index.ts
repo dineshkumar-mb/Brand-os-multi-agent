@@ -488,6 +488,7 @@ export type DailyGenerationResult =
       qualityGateResult?: QualityGateResult;
       executionTrace?: PipelineExecutionTrace;
       review?: any;
+      publishResult?: any;
       decisionGate?: any;
       factCheck?: any;
     };
@@ -1776,3 +1777,4 @@ export interface VisualAttributeRecord {
 
 export * from "./workspace-root";
 export * from "./notification-service";
+export * from "./publication-safety";
