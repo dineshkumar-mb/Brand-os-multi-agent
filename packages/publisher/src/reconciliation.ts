@@ -73,6 +73,8 @@ export class PublicationReconciliationService {
               externalPostId: extId,
               externalPostUrl: postUrl,
               partial: false,
+              reconciledFromPending: true,
+              expectedFencingVersion: record.fencingVersion,
             });
             return {
               reconciled: true,

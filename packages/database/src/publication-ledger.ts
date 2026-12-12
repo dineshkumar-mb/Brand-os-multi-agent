@@ -30,6 +30,22 @@ export class ReservationStorageUnavailableError extends Error {
   }
 }
 
+export class LeaseOwnershipLostError extends Error {
+  public readonly code = "LEASE_OWNERSHIP_LOST";
+
+  constructor(message: string) {
+    super(message);
+    this.name = "LeaseOwnershipLostError";
+  }
+}
+
+export interface LeaseOwnership {
+  publicationId: string;
+  leaseOwnerId: string;
+  leaseToken: string;
+  fencingVersion: number;
+}
+
 export interface PublicationLedgerRecord {
   publicationId: string;
   platform: string;
@@ -56,6 +72,9 @@ export interface PublicationLedgerRecord {
   providerRequestId?: string | null;
   reservedAt?: string | null;
   leaseExpiresAt?: string | null;
+  leaseOwnerId?: string | null;
+  leaseToken?: string | null;
+  fencingVersion?: number;
   submittedAt?: string | null;
   publishedAt?: string | null;
   lastAttemptAt?: string | null;
@@ -116,6 +135,7 @@ export interface ReservePublicationResult {
     | "IN_FLIGHT_CONFLICT";
   reason: string;
   record: PublicationLedgerRecord;
+  ownership?: LeaseOwnership;
 }
 
 interface LedgerSnapshot {
@@ -164,6 +184,9 @@ function mapPrismaRowToRecord(row: any): PublicationLedgerRecord {
     providerRequestId: row.providerRequestId ?? null,
     reservedAt: row.reservedAt ? new Date(row.reservedAt).toISOString() : null,
     leaseExpiresAt: row.leaseExpiresAt ? new Date(row.leaseExpiresAt).toISOString() : null,
+    leaseOwnerId: row.leaseOwnerId ?? null,
+    leaseToken: row.leaseToken ?? null,
+    fencingVersion: typeof row.fencingVersion === "number" ? row.fencingVersion : Number(row.fencingVersion || 1),
     submittedAt: row.submittedAt ? new Date(row.submittedAt).toISOString() : null,
     publishedAt: row.publishedAt ? new Date(row.publishedAt).toISOString() : null,
     lastAttemptAt: row.lastAttemptAt ? new Date(row.lastAttemptAt).toISOString() : null,
@@ -280,11 +303,46 @@ export class PublicationLedgerStore {
   }
 
   private wrapPostgresError(operation: string, err: any): never {
-    if (err instanceof ReservationStorageUnavailableError) throw err;
+    if (err instanceof ReservationStorageUnavailableError || err instanceof LeaseOwnershipLostError) throw err;
     const msg = err?.message || String(err);
     throw new ReservationStorageUnavailableError(
       `PostgreSQL reservation storage failure during ${operation}: ${msg}`
     );
+  }
+
+  private async getPostgresNow(dbOrTx: any): Promise<Date> {
+    if (typeof dbOrTx.$queryRaw === "function") {
+      try {
+        const res = await dbOrTx.$queryRaw`SELECT CURRENT_TIMESTAMP AS now`;
+        if (Array.isArray(res) && res[0]?.now) {
+          return new Date(res[0].now);
+        }
+      } catch (err: any) {
+        this.wrapPostgresError("getPostgresNow", err);
+      }
+    }
+    return new Date();
+  }
+
+  private generateLeaseIdentity(input: ReservePublicationInput): { leaseOwnerId: string; leaseToken: string } {
+    const ownerBase = input.workerId || input.executionId || `worker_${process.pid}`;
+    const leaseOwnerId = `${ownerBase}_${crypto.randomBytes(4).toString("hex")}`;
+    const leaseToken = crypto.randomBytes(16).toString("hex");
+    return { leaseOwnerId, leaseToken };
+  }
+
+  private extractOwnership(record: {
+    publicationId: string;
+    leaseOwnerId?: string | null;
+    leaseToken?: string | null;
+    fencingVersion?: number;
+  }): LeaseOwnership {
+    return {
+      publicationId: record.publicationId,
+      leaseOwnerId: record.leaseOwnerId || "",
+      leaseToken: record.leaseToken || "",
+      fencingVersion: Number(record.fencingVersion || 1),
+    };
   }
 
   private ensureParentDir(): void {
@@ -378,7 +436,16 @@ export class PublicationLedgerStore {
     }
 
     if (row.publicationStatus === "RESERVED" || row.publicationStatus === "PUBLISHING") {
+      const expired = Boolean(row.leaseExpiresAt && new Date(row.leaseExpiresAt).getTime() <= nowMs);
       if (row.submittedAt) {
+        if (!expired) {
+          return {
+            acquired: false,
+            outcome: "IN_FLIGHT_CONFLICT",
+            reason: `Another worker (${row.publicationId}) is actively submitting external request.`,
+            record,
+          };
+        }
         return {
           acquired: false,
           outcome: "RECONCILIATION_REQUIRED",
@@ -386,7 +453,7 @@ export class PublicationLedgerStore {
           record,
         };
       }
-      if (!row.leaseExpiresAt || new Date(row.leaseExpiresAt).getTime() > nowMs) {
+      if (!row.leaseExpiresAt || !expired) {
         return {
           acquired: false,
           outcome: "IN_FLIGHT_CONFLICT",
@@ -424,14 +491,126 @@ export class PublicationLedgerStore {
 
   private async reservePostgres(input: ReservePublicationInput): Promise<ReservePublicationResult> {
     const db = this.assertPostgresClient();
-    const now = new Date();
     const leaseMs = input.leaseMs ?? 120_000;
-    const leaseExpiresAt = new Date(now.getTime() + leaseMs);
     const scheduledTimezone = input.scheduledTimezone || "Asia/Kolkata";
-    const pubId = input.publicationId || `pub_${now.getTime()}_${crypto.randomBytes(4).toString("hex")}`;
+    const pubId = input.publicationId || `pub_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`;
+    const { leaseOwnerId, leaseToken } = this.generateLeaseIdentity(input);
 
     try {
       return await db.$transaction(async (tx: any) => {
+        const dbNow = await this.getPostgresNow(tx);
+        const leaseExpiresAt = new Date(dbNow.getTime() + leaseMs);
+
+        const tryReclaimExpiredPreSubmit = async (existingRow: any, scopeLabel: string): Promise<ReservePublicationResult> => {
+          const expired = Boolean(existingRow.leaseExpiresAt && new Date(existingRow.leaseExpiresAt).getTime() <= dbNow.getTime());
+          if (existingRow.submittedAt) {
+            if (!expired) {
+              return {
+                acquired: false,
+                outcome: "IN_FLIGHT_CONFLICT",
+                reason: `Active worker (${existingRow.publicationId}) is currently submitting ${scopeLabel} request.`,
+                record: mapPrismaRowToRecord(existingRow),
+              };
+            }
+            await tx.publicationLedger.updateMany({
+              where: {
+                publicationId: existingRow.publicationId,
+                fencingVersion: existingRow.fencingVersion,
+                submittedAt: { not: null },
+              },
+              data: {
+                publicationStatus: "RECONCILIATION_REQUIRED",
+                reconciliationStatus: "PENDING",
+                failureReason: "Previous worker submitted request before lease expired; reconciliation required.",
+              },
+            });
+            const updated = await tx.publicationLedger.findUnique({ where: { publicationId: existingRow.publicationId } });
+            return {
+              acquired: false,
+              outcome: "RECONCILIATION_REQUIRED",
+              reason: updated?.failureReason || "Reconciliation required.",
+              record: mapPrismaRowToRecord(updated || existingRow),
+            };
+          }
+
+          if (expired) {
+            let claimedCount = 0;
+            if (typeof tx.$executeRaw === "function") {
+              claimedCount = await tx.$executeRaw`
+                UPDATE "publication_ledger"
+                SET "attemptCount" = "attemptCount" + 1,
+                    "title" = COALESCE(${input.title ?? null}, "title"),
+                    "originalContentHash" = ${input.originalContentHash},
+                    "normalizedContentHash" = ${input.normalizedContentHash},
+                    "semanticFingerprint" = ${input.semanticFingerprint},
+                    "leaseOwnerId" = ${leaseOwnerId},
+                    "leaseToken" = ${leaseToken},
+                    "fencingVersion" = "fencingVersion" + 1,
+                    "executionId" = COALESCE(${input.executionId ?? null}, "executionId"),
+                    "pipelineId" = COALESCE(${input.pipelineId ?? null}, "pipelineId"),
+                    "publicationStatus" = 'RESERVED'::"PublicationLedgerState",
+                    "reservedAt" = CURRENT_TIMESTAMP,
+                    "leaseExpiresAt" = CURRENT_TIMESTAMP + (${leaseMs} * INTERVAL '1 millisecond'),
+                    "lastAttemptAt" = CURRENT_TIMESTAMP,
+                    "failureReason" = ${`Recovered expired pre-submission ${scopeLabel} lease.`},
+                    "updatedAt" = CURRENT_TIMESTAMP
+                WHERE "publicationId" = ${existingRow.publicationId}
+                  AND "fencingVersion" = ${existingRow.fencingVersion}
+                  AND "publicationStatus" IN ('RESERVED'::"PublicationLedgerState", 'PUBLISHING'::"PublicationLedgerState")
+                  AND "submittedAt" IS NULL
+                  AND "leaseExpiresAt" <= CURRENT_TIMESTAMP
+              `;
+            } else {
+              const claim = await tx.publicationLedger.updateMany({
+                where: {
+                  publicationId: existingRow.publicationId,
+                  fencingVersion: existingRow.fencingVersion,
+                  updatedAt: existingRow.updatedAt,
+                  submittedAt: null,
+                },
+                data: {
+                  attemptCount: { increment: 1 },
+                  title: input.title ?? existingRow.title,
+                  originalContentHash: input.originalContentHash,
+                  normalizedContentHash: input.normalizedContentHash,
+                  semanticFingerprint: input.semanticFingerprint,
+                  leaseOwnerId,
+                  leaseToken,
+                  fencingVersion: Number(existingRow.fencingVersion || 1) + 1,
+                  reservedAt: dbNow,
+                  leaseExpiresAt,
+                  lastAttemptAt: dbNow,
+                  executionId: input.executionId ?? existingRow.executionId,
+                  pipelineId: input.pipelineId ?? existingRow.pipelineId,
+                  publicationStatus: "RESERVED",
+                  failureReason: `Recovered expired pre-submission ${scopeLabel} lease.`,
+                },
+              });
+              claimedCount = claim.count;
+            }
+
+            const current = await tx.publicationLedger.findUnique({ where: { publicationId: existingRow.publicationId } });
+            if (claimedCount === 1 && current) {
+              const mapped = mapPrismaRowToRecord(current);
+              return {
+                acquired: true,
+                outcome: "RESERVED",
+                reason: `Recovered expired pre-submission PostgreSQL ${scopeLabel} lease.`,
+                record: mapped,
+                ownership: this.extractOwnership(mapped),
+              };
+            }
+            return {
+              acquired: false,
+              outcome: "IN_FLIGHT_CONFLICT",
+              reason: `Concurrent worker reclaimed expired ${scopeLabel} lease first.`,
+              record: mapPrismaRowToRecord(current || existingRow),
+            };
+          }
+
+          return this.classifyExistingPostgresRow(existingRow, scopeLabel === "content" ? "CONTENT" : "SLOT", input);
+        };
+
         // 1. Check existing content hash uniqueness for (platform, accountId, normalizedContentHash)
         const dupContent = await tx.publicationLedger.findUnique({
           where: {
@@ -445,58 +624,7 @@ export class PublicationLedgerStore {
 
         if (dupContent) {
           if (dupContent.publicationStatus === "RESERVED" || dupContent.publicationStatus === "PUBLISHING") {
-            if (dupContent.submittedAt) {
-              await tx.publicationLedger.updateMany({
-                where: { publicationId: dupContent.publicationId, submittedAt: { not: null } },
-                data: {
-                  publicationStatus: "RECONCILIATION_REQUIRED",
-                  reconciliationStatus: "PENDING",
-                  failureReason: "Previous worker submitted request before exit; reconciliation required.",
-                },
-              });
-              const updated = await tx.publicationLedger.findUnique({ where: { publicationId: dupContent.publicationId } });
-              return {
-                acquired: false,
-                outcome: "RECONCILIATION_REQUIRED",
-                reason: updated?.failureReason || "Reconciliation required.",
-                record: mapPrismaRowToRecord(updated || dupContent),
-              };
-            }
-            const expired = Boolean(dupContent.leaseExpiresAt && new Date(dupContent.leaseExpiresAt).getTime() <= now.getTime());
-            if (expired) {
-              const claim = await tx.publicationLedger.updateMany({
-                where: {
-                  publicationId: dupContent.publicationId,
-                  updatedAt: dupContent.updatedAt,
-                  submittedAt: null,
-                },
-                data: {
-                  attemptCount: { increment: 1 },
-                  reservedAt: now,
-                  leaseExpiresAt,
-                  lastAttemptAt: now,
-                  executionId: input.executionId ?? dupContent.executionId,
-                  pipelineId: input.pipelineId ?? dupContent.pipelineId,
-                  publicationStatus: "RESERVED",
-                  failureReason: "Recovered expired pre-submission reservation.",
-                },
-              });
-              const current = await tx.publicationLedger.findUnique({ where: { publicationId: dupContent.publicationId } });
-              if (claim.count === 1 && current) {
-                return {
-                  acquired: true,
-                  outcome: "RESERVED",
-                  reason: "Recovered expired pre-submission PostgreSQL lease.",
-                  record: mapPrismaRowToRecord(current),
-                };
-              }
-              return {
-                acquired: false,
-                outcome: "IN_FLIGHT_CONFLICT",
-                reason: "Concurrent worker reclaimed expired reservation first.",
-                record: mapPrismaRowToRecord(current || dupContent),
-              };
-            }
+            return tryReclaimExpiredPreSubmit(dupContent, "content");
           }
 
           if (dupContent.publicationStatus === "FAILED_RETRYABLE" && input.allowRetryAfterPreSubmitFailure !== false && !dupContent.submittedAt) {
@@ -504,13 +632,17 @@ export class PublicationLedgerStore {
               where: {
                 publicationId: dupContent.publicationId,
                 publicationStatus: "FAILED_RETRYABLE",
+                fencingVersion: dupContent.fencingVersion,
                 submittedAt: null,
               },
               data: {
                 attemptCount: { increment: 1 },
-                reservedAt: now,
+                leaseOwnerId,
+                leaseToken,
+                fencingVersion: { increment: 1 },
+                reservedAt: dbNow,
                 leaseExpiresAt,
-                lastAttemptAt: now,
+                lastAttemptAt: dbNow,
                 executionId: input.executionId ?? dupContent.executionId,
                 pipelineId: input.pipelineId ?? dupContent.pipelineId,
                 publicationStatus: "RESERVED",
@@ -519,11 +651,13 @@ export class PublicationLedgerStore {
             });
             const current = await tx.publicationLedger.findUnique({ where: { publicationId: dupContent.publicationId } });
             if (claim.count === 1 && current) {
+              const mapped = mapPrismaRowToRecord(current);
               return {
                 acquired: true,
                 outcome: "RESERVED",
                 reason: "Retrying confirmed pre-submission failure in PostgreSQL ledger.",
-                record: mapPrismaRowToRecord(current),
+                record: mapped,
+                ownership: this.extractOwnership(mapped),
               };
             }
           }
@@ -545,62 +679,7 @@ export class PublicationLedgerStore {
 
           if (slotMatch) {
             if (slotMatch.publicationStatus === "RESERVED" || slotMatch.publicationStatus === "PUBLISHING") {
-              if (slotMatch.submittedAt) {
-                await tx.publicationLedger.updateMany({
-                  where: { publicationId: slotMatch.publicationId, submittedAt: { not: null } },
-                  data: {
-                    publicationStatus: "RECONCILIATION_REQUIRED",
-                    reconciliationStatus: "PENDING",
-                    failureReason: "Previous slot worker exited after submission; reconciliation required.",
-                  },
-                });
-                const updated = await tx.publicationLedger.findUnique({ where: { publicationId: slotMatch.publicationId } });
-                return {
-                  acquired: false,
-                  outcome: "RECONCILIATION_REQUIRED",
-                  reason: updated?.failureReason || "Reconciliation required.",
-                  record: mapPrismaRowToRecord(updated || slotMatch),
-                };
-              }
-              const expired = Boolean(slotMatch.leaseExpiresAt && new Date(slotMatch.leaseExpiresAt).getTime() <= now.getTime());
-              if (expired) {
-                const claim = await tx.publicationLedger.updateMany({
-                  where: {
-                    publicationId: slotMatch.publicationId,
-                    updatedAt: slotMatch.updatedAt,
-                    submittedAt: null,
-                  },
-                  data: {
-                    attemptCount: { increment: 1 },
-                    title: input.title ?? slotMatch.title,
-                    originalContentHash: input.originalContentHash,
-                    normalizedContentHash: input.normalizedContentHash,
-                    semanticFingerprint: input.semanticFingerprint,
-                    reservedAt: now,
-                    leaseExpiresAt,
-                    lastAttemptAt: now,
-                    executionId: input.executionId ?? slotMatch.executionId,
-                    pipelineId: input.pipelineId ?? slotMatch.pipelineId,
-                    publicationStatus: "RESERVED",
-                    failureReason: "Recovered expired pre-submission slot lease.",
-                  },
-                });
-                const current = await tx.publicationLedger.findUnique({ where: { publicationId: slotMatch.publicationId } });
-                if (claim.count === 1 && current) {
-                  return {
-                    acquired: true,
-                    outcome: "RESERVED",
-                    reason: "Recovered expired pre-submission PostgreSQL slot lease.",
-                    record: mapPrismaRowToRecord(current),
-                  };
-                }
-                return {
-                  acquired: false,
-                  outcome: "IN_FLIGHT_CONFLICT",
-                  reason: "Concurrent worker reclaimed expired slot lease first.",
-                  record: mapPrismaRowToRecord(current || slotMatch),
-                };
-              }
+              return tryReclaimExpiredPreSubmit(slotMatch, "slot");
             }
 
             if (slotMatch.publicationStatus === "FAILED_RETRYABLE" && input.allowRetryAfterPreSubmitFailure !== false && !slotMatch.submittedAt) {
@@ -608,6 +687,7 @@ export class PublicationLedgerStore {
                 where: {
                   publicationId: slotMatch.publicationId,
                   publicationStatus: "FAILED_RETRYABLE",
+                  fencingVersion: slotMatch.fencingVersion,
                   submittedAt: null,
                 },
                 data: {
@@ -616,9 +696,12 @@ export class PublicationLedgerStore {
                   originalContentHash: input.originalContentHash,
                   normalizedContentHash: input.normalizedContentHash,
                   semanticFingerprint: input.semanticFingerprint,
-                  reservedAt: now,
+                  leaseOwnerId,
+                  leaseToken,
+                  fencingVersion: { increment: 1 },
+                  reservedAt: dbNow,
                   leaseExpiresAt,
-                  lastAttemptAt: now,
+                  lastAttemptAt: dbNow,
                   executionId: input.executionId ?? slotMatch.executionId,
                   pipelineId: input.pipelineId ?? slotMatch.pipelineId,
                   publicationStatus: "RESERVED",
@@ -627,11 +710,13 @@ export class PublicationLedgerStore {
               });
               const current = await tx.publicationLedger.findUnique({ where: { publicationId: slotMatch.publicationId } });
               if (claim.count === 1 && current) {
+                const mapped = mapPrismaRowToRecord(current);
                 return {
                   acquired: true,
                   outcome: "RESERVED",
                   reason: "Retrying confirmed pre-submission slot failure in PostgreSQL ledger.",
-                  record: mapPrismaRowToRecord(current),
+                  record: mapped,
+                  ownership: this.extractOwnership(mapped),
                 };
               }
             }
@@ -663,9 +748,12 @@ export class PublicationLedgerStore {
             imageHash: input.imageHash ?? null,
             publicationStatus: "RESERVED",
             attemptCount: 1,
-            reservedAt: now,
+            leaseOwnerId,
+            leaseToken,
+            fencingVersion: 1,
+            reservedAt: dbNow,
             leaseExpiresAt,
-            lastAttemptAt: now,
+            lastAttemptAt: dbNow,
             reconciliationStatus: "NONE",
             notificationStatus: "PENDING",
           },
@@ -675,17 +763,19 @@ export class PublicationLedgerStore {
           data: {
             publicationId: created.publicationId,
             attemptNumber: 1,
-            workerId: input.workerId || `${process.pid}`,
+            workerId: leaseOwnerId,
             stage: "RESERVE",
             status: "RESERVED",
           },
         });
 
+        const mapped = mapPrismaRowToRecord(created);
         return {
           acquired: true,
           outcome: "RESERVED",
           reason: "Atomic PostgreSQL reservation acquired.",
-          record: mapPrismaRowToRecord(created),
+          record: mapped,
+          ownership: this.extractOwnership(mapped),
         };
       });
     } catch (err: any) {
@@ -768,6 +858,16 @@ export class PublicationLedgerStore {
         if (dupContent.publicationStatus === "RESERVED" || dupContent.publicationStatus === "PUBLISHING") {
           const leaseExpired = Boolean(dupContent.leaseExpiresAt && new Date(dupContent.leaseExpiresAt).getTime() <= now.getTime());
           if (dupContent.submittedAt) {
+            if (!leaseExpired) {
+              return {
+                result: {
+                  acquired: false,
+                  outcome: "IN_FLIGHT_CONFLICT",
+                  reason: `Active worker (${dupContent.publicationId}) is currently submitting external request.`,
+                  record: dupContent,
+                },
+              };
+            }
             dupContent.publicationStatus = "RECONCILIATION_REQUIRED";
             dupContent.reconciliationStatus = "PENDING";
             dupContent.failureReason = "Previous worker crashed or timed out after API submission; reconciliation required.";
@@ -792,7 +892,11 @@ export class PublicationLedgerStore {
               },
             };
           }
+          const newIdentity = this.generateLeaseIdentity(input);
           dupContent.attemptCount += 1;
+          dupContent.leaseOwnerId = newIdentity.leaseOwnerId;
+          dupContent.leaseToken = newIdentity.leaseToken;
+          dupContent.fencingVersion = Number(dupContent.fencingVersion || 1) + 1;
           dupContent.reservedAt = nowIso;
           dupContent.leaseExpiresAt = leaseExpiresIso;
           dupContent.lastAttemptAt = nowIso;
@@ -808,6 +912,7 @@ export class PublicationLedgerStore {
               outcome: "RESERVED",
               reason: "Recovered stale pre-submission reservation.",
               record: dupContent,
+              ownership: this.extractOwnership(dupContent),
             },
           };
         }
@@ -858,6 +963,16 @@ export class PublicationLedgerStore {
           if (slotMatch.publicationStatus === "RESERVED" || slotMatch.publicationStatus === "PUBLISHING") {
             const leaseExpired = Boolean(slotMatch.leaseExpiresAt && new Date(slotMatch.leaseExpiresAt).getTime() <= now.getTime());
             if (slotMatch.submittedAt) {
+              if (!leaseExpired) {
+                return {
+                  result: {
+                    acquired: false,
+                    outcome: "IN_FLIGHT_CONFLICT",
+                    reason: `Active worker (${slotMatch.publicationId}) is currently submitting slot request.`,
+                    record: slotMatch,
+                  },
+                };
+              }
               slotMatch.publicationStatus = "RECONCILIATION_REQUIRED";
               slotMatch.reconciliationStatus = "PENDING";
               slotMatch.failureReason = "Previous worker exited after submitting slot request; reconciliation required.";
@@ -882,11 +997,15 @@ export class PublicationLedgerStore {
                 },
               };
             }
+            const newIdentity = this.generateLeaseIdentity(input);
             slotMatch.attemptCount += 1;
             slotMatch.title = input.title || slotMatch.title;
             slotMatch.originalContentHash = input.originalContentHash;
             slotMatch.normalizedContentHash = input.normalizedContentHash;
             slotMatch.semanticFingerprint = input.semanticFingerprint;
+            slotMatch.leaseOwnerId = newIdentity.leaseOwnerId;
+            slotMatch.leaseToken = newIdentity.leaseToken;
+            slotMatch.fencingVersion = Number(slotMatch.fencingVersion || 1) + 1;
             slotMatch.publicationStatus = "RESERVED";
             slotMatch.reservedAt = nowIso;
             slotMatch.leaseExpiresAt = leaseExpiresIso;
@@ -900,15 +1019,20 @@ export class PublicationLedgerStore {
                 outcome: "RESERVED",
                 reason: "Recovered expired slot reservation.",
                 record: slotMatch,
+                ownership: this.extractOwnership(slotMatch),
               },
             };
           }
           if (slotMatch.publicationStatus === "FAILED_RETRYABLE" && input.allowRetryAfterPreSubmitFailure !== false) {
+            const newIdentity = this.generateLeaseIdentity(input);
             slotMatch.attemptCount += 1;
             slotMatch.title = input.title || slotMatch.title;
             slotMatch.originalContentHash = input.originalContentHash;
             slotMatch.normalizedContentHash = input.normalizedContentHash;
             slotMatch.semanticFingerprint = input.semanticFingerprint;
+            slotMatch.leaseOwnerId = newIdentity.leaseOwnerId;
+            slotMatch.leaseToken = newIdentity.leaseToken;
+            slotMatch.fencingVersion = Number(slotMatch.fencingVersion || 1) + 1;
             slotMatch.publicationStatus = "RESERVED";
             slotMatch.reservedAt = nowIso;
             slotMatch.leaseExpiresAt = leaseExpiresIso;
@@ -921,6 +1045,7 @@ export class PublicationLedgerStore {
                 outcome: "RESERVED",
                 reason: "Retrying confirmed pre-submission failure.",
                 record: slotMatch,
+                ownership: this.extractOwnership(slotMatch),
               },
             };
           }
@@ -938,6 +1063,7 @@ export class PublicationLedgerStore {
       }
 
       const pubId = input.publicationId || `pub_${now.getTime()}_${crypto.randomBytes(4).toString("hex")}`;
+      const newIdentity = this.generateLeaseIdentity(input);
       const record: PublicationLedgerRecord = {
         publicationId: pubId,
         platform: input.platform,
@@ -964,6 +1090,9 @@ export class PublicationLedgerStore {
         providerRequestId: null,
         reservedAt: nowIso,
         leaseExpiresAt: leaseExpiresIso,
+        leaseOwnerId: newIdentity.leaseOwnerId,
+        leaseToken: newIdentity.leaseToken,
+        fencingVersion: 1,
         submittedAt: null,
         publishedAt: null,
         lastAttemptAt: nowIso,
@@ -981,34 +1110,167 @@ export class PublicationLedgerStore {
           outcome: "RESERVED",
           reason: "Atomic file reservation acquired.",
           record,
+          ownership: this.extractOwnership(record),
         },
       };
     });
   }
 
-  public async markSubmitting(publicationId: string): Promise<PublicationLedgerRecord | null> {
+  private assertValidOwnershipObject(ownership?: LeaseOwnership): asserts ownership is LeaseOwnership {
+    if (!ownership || !ownership.leaseOwnerId || !ownership.leaseToken || !ownership.fencingVersion) {
+      throw new LeaseOwnershipLostError("LEASE_OWNERSHIP_LOST: Missing lease ownership credentials for fenced transition.");
+    }
+  }
+
+  public async renewLease(
+    publicationId: string,
+    ownership: LeaseOwnership,
+    leaseMs: number = 120_000
+  ): Promise<PublicationLedgerRecord> {
+    this.assertValidOwnershipObject(ownership);
+
     if (this.storageMode === "postgres") {
       const db = this.assertPostgresClient();
-      const now = new Date();
       try {
-        const updated = await db.publicationLedger.update({
-          where: { publicationId },
-          data: {
-            publicationStatus: "PUBLISHING",
-            submittedAt: now,
-            lastAttemptAt: now,
-          },
-        });
-        return mapPrismaRowToRecord(updated);
+        let updatedCount = 0;
+        if (typeof db.$executeRaw === "function") {
+          updatedCount = await db.$executeRaw`
+            UPDATE "publication_ledger"
+            SET "leaseExpiresAt" = CURRENT_TIMESTAMP + (${leaseMs} * INTERVAL '1 millisecond'),
+                "updatedAt" = CURRENT_TIMESTAMP
+            WHERE "publicationId" = ${publicationId}
+              AND "leaseOwnerId" = ${ownership.leaseOwnerId}
+              AND "leaseToken" = ${ownership.leaseToken}
+              AND "fencingVersion" = ${ownership.fencingVersion}
+              AND "publicationStatus" = 'RESERVED'::"PublicationLedgerState"
+              AND "submittedAt" IS NULL
+              AND ("leaseExpiresAt" IS NULL OR "leaseExpiresAt" > CURRENT_TIMESTAMP)
+          `;
+        } else {
+          const dbNow = await this.getPostgresNow(db);
+          const nextExpiry = new Date(dbNow.getTime() + leaseMs);
+          const res = await db.publicationLedger.updateMany({
+            where: {
+              publicationId,
+              leaseOwnerId: ownership.leaseOwnerId,
+              leaseToken: ownership.leaseToken,
+              fencingVersion: ownership.fencingVersion,
+              publicationStatus: "RESERVED",
+              submittedAt: null,
+              leaseExpiresAt: { gt: dbNow },
+            },
+            data: { leaseExpiresAt: nextExpiry },
+          });
+          updatedCount = res.count;
+        }
+        if (updatedCount !== 1) {
+          throw new LeaseOwnershipLostError(
+            `LEASE_OWNERSHIP_LOST: Failed to renew lease for ${publicationId} (owner=${ownership.leaseOwnerId}, version=${ownership.fencingVersion}).`
+          );
+        }
+        const row = await db.publicationLedger.findUnique({ where: { publicationId } });
+        return mapPrismaRowToRecord(row);
+      } catch (err: any) {
+        this.wrapPostgresError("renewLease", err);
+      }
+    }
+
+    const nowMs = Date.now();
+    const nextIso = new Date(nowMs + leaseMs).toISOString();
+    return this.withFileLock<PublicationLedgerRecord>((snapshot) => {
+      const found = snapshot.records.find((r) => r.publicationId === publicationId);
+      if (
+        !found ||
+        found.leaseOwnerId !== ownership.leaseOwnerId ||
+        found.leaseToken !== ownership.leaseToken ||
+        found.fencingVersion !== ownership.fencingVersion ||
+        found.publicationStatus !== "RESERVED" ||
+        found.submittedAt ||
+        (found.leaseExpiresAt && new Date(found.leaseExpiresAt).getTime() <= nowMs)
+      ) {
+        throw new LeaseOwnershipLostError(
+          `LEASE_OWNERSHIP_LOST: Stale or expired ownership cannot renew lease for ${publicationId}.`
+        );
+      }
+      found.leaseExpiresAt = nextIso;
+      found.updatedAt = new Date().toISOString();
+      return { mutate: true, result: found };
+    });
+  }
+
+  public async markSubmitting(publicationId: string, ownership: LeaseOwnership): Promise<PublicationLedgerRecord | null> {
+    this.assertValidOwnershipObject(ownership);
+
+    if (this.storageMode === "postgres") {
+      const db = this.assertPostgresClient();
+      try {
+        let updatedCount = 0;
+        if (typeof db.$executeRaw === "function") {
+          updatedCount = await db.$executeRaw`
+            UPDATE "publication_ledger"
+            SET "publicationStatus" = 'PUBLISHING'::"PublicationLedgerState",
+                "submittedAt" = CURRENT_TIMESTAMP,
+                "lastAttemptAt" = CURRENT_TIMESTAMP,
+                "updatedAt" = CURRENT_TIMESTAMP
+            WHERE "publicationId" = ${publicationId}
+              AND "leaseOwnerId" = ${ownership.leaseOwnerId}
+              AND "leaseToken" = ${ownership.leaseToken}
+              AND "fencingVersion" = ${ownership.fencingVersion}
+              AND "publicationStatus" = 'RESERVED'::"PublicationLedgerState"
+              AND "submittedAt" IS NULL
+              AND ("leaseExpiresAt" IS NULL OR "leaseExpiresAt" > CURRENT_TIMESTAMP)
+          `;
+        } else {
+          const dbNow = await this.getPostgresNow(db);
+          const res = await db.publicationLedger.updateMany({
+            where: {
+              publicationId,
+              leaseOwnerId: ownership.leaseOwnerId,
+              leaseToken: ownership.leaseToken,
+              fencingVersion: ownership.fencingVersion,
+              publicationStatus: "RESERVED",
+              submittedAt: null,
+              leaseExpiresAt: { gt: dbNow },
+            },
+            data: {
+              publicationStatus: "PUBLISHING",
+              submittedAt: dbNow,
+              lastAttemptAt: dbNow,
+            },
+          });
+          updatedCount = res.count;
+        }
+        if (updatedCount !== 1) {
+          throw new LeaseOwnershipLostError(
+            `LEASE_OWNERSHIP_LOST: Stale or expired reservation (${publicationId}, owner=${ownership.leaseOwnerId}, version=${ownership.fencingVersion}) refused transition to PUBLISHING.`
+          );
+        }
+        const updated = await db.publicationLedger.findUnique({ where: { publicationId } });
+        return updated ? mapPrismaRowToRecord(updated) : null;
       } catch (err: any) {
         this.wrapPostgresError("markSubmitting", err);
       }
     }
 
-    const nowIso = new Date().toISOString();
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
     return this.withFileLock<PublicationLedgerRecord | null>((snapshot) => {
       const found = snapshot.records.find((r) => r.publicationId === publicationId);
-      if (!found) return { result: null };
+      if (!found) {
+        throw new LeaseOwnershipLostError(`LEASE_OWNERSHIP_LOST: Publication ${publicationId} missing.`);
+      }
+      if (
+        found.leaseOwnerId !== ownership.leaseOwnerId ||
+        found.leaseToken !== ownership.leaseToken ||
+        found.fencingVersion !== ownership.fencingVersion ||
+        found.publicationStatus !== "RESERVED" ||
+        found.submittedAt ||
+        (found.leaseExpiresAt && new Date(found.leaseExpiresAt).getTime() <= nowMs)
+      ) {
+        throw new LeaseOwnershipLostError(
+          `LEASE_OWNERSHIP_LOST: Stale or expired ownership (${publicationId}, version=${ownership.fencingVersion}) refused transition to PUBLISHING.`
+        );
+      }
       found.publicationStatus = "PUBLISHING";
       found.submittedAt = nowIso;
       found.lastAttemptAt = nowIso;
@@ -1025,18 +1287,41 @@ export class PublicationLedgerStore {
       providerRequestId?: string;
       subStatuses?: Record<string, string>;
       partial?: boolean;
+      ownership?: LeaseOwnership;
+      reconciledFromPending?: boolean;
+      expectedFencingVersion?: number;
     }
   ): Promise<PublicationLedgerRecord | null> {
+    if (!details.reconciledFromPending) {
+      this.assertValidOwnershipObject(details.ownership);
+    }
+
     if (this.storageMode === "postgres") {
       const db = this.assertPostgresClient();
-      const now = new Date();
+      const now = await this.getPostgresNow(db);
       try {
         const existing = await db.publicationLedger.findUnique({ where: { publicationId } });
         if (!existing) return null;
-        const updated = await db.publicationLedger.update({
-          where: { publicationId },
+
+        const nextStatus = details.partial ? "PARTIALLY_COMPLETED" : "PUBLISHED";
+        const whereClause: any = details.ownership
+          ? {
+              publicationId,
+              leaseOwnerId: details.ownership.leaseOwnerId,
+              leaseToken: details.ownership.leaseToken,
+              fencingVersion: details.ownership.fencingVersion,
+              publicationStatus: { in: ["RESERVED", "PUBLISHING", "PUBLISHED", "PARTIALLY_COMPLETED"] },
+            }
+          : {
+              publicationId,
+              ...(details.expectedFencingVersion !== undefined ? { fencingVersion: details.expectedFencingVersion } : {}),
+              publicationStatus: { in: ["RECONCILIATION_REQUIRED", "UNKNOWN_OUTCOME"] },
+            };
+
+        const res = await db.publicationLedger.updateMany({
+          where: whereClause,
           data: {
-            publicationStatus: details.partial ? "PARTIALLY_COMPLETED" : "PUBLISHED",
+            publicationStatus: nextStatus,
             externalPostId: details.externalPostId,
             externalPostUrl: details.externalPostUrl ?? existing.externalPostUrl ?? null,
             providerRequestId: details.providerRequestId ?? existing.providerRequestId ?? null,
@@ -1046,7 +1331,14 @@ export class PublicationLedgerStore {
             subStatuses: details.subStatuses ?? existing.subStatuses ?? undefined,
           },
         });
-        return mapPrismaRowToRecord(updated);
+
+        if (res.count !== 1) {
+          throw new LeaseOwnershipLostError(
+            `LEASE_OWNERSHIP_LOST: Ownership validation failed during markPublished for ${publicationId}.`
+          );
+        }
+        const updated = await db.publicationLedger.findUnique({ where: { publicationId } });
+        return updated ? mapPrismaRowToRecord(updated) : null;
       } catch (err: any) {
         this.wrapPostgresError("markPublished", err);
       }
@@ -1056,12 +1348,24 @@ export class PublicationLedgerStore {
     return this.withFileLock<PublicationLedgerRecord | null>((snapshot) => {
       const found = snapshot.records.find((r) => r.publicationId === publicationId);
       if (!found) return { result: null };
+      if (details.ownership) {
+        if (
+          found.leaseOwnerId !== details.ownership.leaseOwnerId ||
+          found.leaseToken !== details.ownership.leaseToken ||
+          found.fencingVersion !== details.ownership.fencingVersion ||
+          !["RESERVED", "PUBLISHING", "PUBLISHED", "PARTIALLY_COMPLETED"].includes(found.publicationStatus)
+        ) {
+          throw new LeaseOwnershipLostError(`LEASE_OWNERSHIP_LOST: Stale owner refused markPublished for ${publicationId}.`);
+        }
+      } else if (!["RECONCILIATION_REQUIRED", "UNKNOWN_OUTCOME"].includes(found.publicationStatus)) {
+        throw new LeaseOwnershipLostError(`LEASE_OWNERSHIP_LOST: Cannot reconcile record in status ${found.publicationStatus}.`);
+      }
       found.publicationStatus = details.partial ? "PARTIALLY_COMPLETED" : "PUBLISHED";
       found.externalPostId = details.externalPostId;
       found.externalPostUrl = details.externalPostUrl ?? found.externalPostUrl ?? null;
       found.providerRequestId = details.providerRequestId ?? found.providerRequestId ?? null;
       found.publishedAt = found.publishedAt || nowIso;
-      found.reconciliationStatus = found.reconciliationStatus === "PENDING" ? "RECONCILED" : found.reconciliationStatus;
+      if (found.reconciliationStatus === "PENDING") found.reconciliationStatus = "RECONCILED";
       found.failureReason = null;
       if (details.subStatuses) found.subStatuses = details.subStatuses;
       found.updatedAt = nowIso;
@@ -1072,20 +1376,35 @@ export class PublicationLedgerStore {
   public async markReconciliationRequired(
     publicationId: string,
     reason: string,
-    uncertain: boolean = true
+    uncertain: boolean = true,
+    ownership?: LeaseOwnership
   ): Promise<PublicationLedgerRecord | null> {
+    this.assertValidOwnershipObject(ownership);
+
     if (this.storageMode === "postgres") {
       const db = this.assertPostgresClient();
       try {
-        const updated = await db.publicationLedger.update({
-          where: { publicationId },
+        const res = await db.publicationLedger.updateMany({
+          where: {
+            publicationId,
+            leaseOwnerId: ownership.leaseOwnerId,
+            leaseToken: ownership.leaseToken,
+            fencingVersion: ownership.fencingVersion,
+            publicationStatus: { in: ["RESERVED", "PUBLISHING", "UNKNOWN_OUTCOME"] },
+          },
           data: {
             publicationStatus: uncertain ? "RECONCILIATION_REQUIRED" : "UNKNOWN_OUTCOME",
             reconciliationStatus: "PENDING",
             failureReason: reason,
           },
         });
-        return mapPrismaRowToRecord(updated);
+        if (res.count !== 1) {
+          throw new LeaseOwnershipLostError(
+            `LEASE_OWNERSHIP_LOST: Stale owner refused markReconciliationRequired for ${publicationId}.`
+          );
+        }
+        const updated = await db.publicationLedger.findUnique({ where: { publicationId } });
+        return updated ? mapPrismaRowToRecord(updated) : null;
       } catch (err: any) {
         this.wrapPostgresError("markReconciliationRequired", err);
       }
@@ -1095,6 +1414,14 @@ export class PublicationLedgerStore {
     return this.withFileLock<PublicationLedgerRecord | null>((snapshot) => {
       const found = snapshot.records.find((r) => r.publicationId === publicationId);
       if (!found) return { result: null };
+      if (
+        found.leaseOwnerId !== ownership.leaseOwnerId ||
+        found.leaseToken !== ownership.leaseToken ||
+        found.fencingVersion !== ownership.fencingVersion ||
+        !["RESERVED", "PUBLISHING", "UNKNOWN_OUTCOME"].includes(found.publicationStatus)
+      ) {
+        throw new LeaseOwnershipLostError(`LEASE_OWNERSHIP_LOST: Stale owner refused markReconciliationRequired for ${publicationId}.`);
+      }
       found.publicationStatus = uncertain ? "RECONCILIATION_REQUIRED" : "UNKNOWN_OUTCOME";
       found.reconciliationStatus = "PENDING";
       found.failureReason = reason;
@@ -1105,33 +1432,34 @@ export class PublicationLedgerStore {
 
   public async markFailed(
     publicationId: string,
-    details: { retryable: boolean; reason: string; subStatuses?: Record<string, string> }
+    details: { retryable: boolean; reason: string; subStatuses?: Record<string, string>; ownership: LeaseOwnership }
   ): Promise<PublicationLedgerRecord | null> {
+    this.assertValidOwnershipObject(details.ownership);
+
     if (this.storageMode === "postgres") {
       const db = this.assertPostgresClient();
       try {
-        const existing = await db.publicationLedger.findUnique({ where: { publicationId } });
-        if (!existing) return null;
-        if (existing.publicationStatus === "PUBLISHED" || existing.publicationStatus === "PARTIALLY_COMPLETED" || existing.externalPostId) {
-          const updated = await db.publicationLedger.update({
-            where: { publicationId },
-            data: {
-              publicationStatus: "PARTIALLY_COMPLETED",
-              failureReason: details.reason,
-              subStatuses: details.subStatuses ?? existing.subStatuses ?? undefined,
-            },
-          });
-          return mapPrismaRowToRecord(updated);
-        }
-        const updated = await db.publicationLedger.update({
-          where: { publicationId },
+        const res = await db.publicationLedger.updateMany({
+          where: {
+            publicationId,
+            leaseOwnerId: details.ownership.leaseOwnerId,
+            leaseToken: details.ownership.leaseToken,
+            fencingVersion: details.ownership.fencingVersion,
+            publicationStatus: { in: ["RESERVED", "PUBLISHING"] },
+          },
           data: {
             publicationStatus: details.retryable ? "FAILED_RETRYABLE" : "FAILED_PERMANENT",
             failureReason: details.reason,
-            subStatuses: details.subStatuses ?? existing.subStatuses ?? undefined,
+            ...(details.subStatuses ? { subStatuses: details.subStatuses } : {}),
           },
         });
-        return mapPrismaRowToRecord(updated);
+        if (res.count !== 1) {
+          throw new LeaseOwnershipLostError(
+            `LEASE_OWNERSHIP_LOST: Stale owner refused markFailed for ${publicationId}; existing status preserved.`
+          );
+        }
+        const updated = await db.publicationLedger.findUnique({ where: { publicationId } });
+        return updated ? mapPrismaRowToRecord(updated) : null;
       } catch (err: any) {
         this.wrapPostgresError("markFailed", err);
       }
@@ -1141,12 +1469,15 @@ export class PublicationLedgerStore {
     return this.withFileLock<PublicationLedgerRecord | null>((snapshot) => {
       const found = snapshot.records.find((r) => r.publicationId === publicationId);
       if (!found) return { result: null };
-      if (found.publicationStatus === "PUBLISHED" || found.publicationStatus === "PARTIALLY_COMPLETED" || found.externalPostId) {
-        found.publicationStatus = "PARTIALLY_COMPLETED";
-        found.failureReason = details.reason;
-        if (details.subStatuses) found.subStatuses = details.subStatuses;
-        found.updatedAt = nowIso;
-        return { mutate: true, result: found };
+      if (
+        found.leaseOwnerId !== details.ownership.leaseOwnerId ||
+        found.leaseToken !== details.ownership.leaseToken ||
+        found.fencingVersion !== details.ownership.fencingVersion ||
+        !["RESERVED", "PUBLISHING"].includes(found.publicationStatus)
+      ) {
+        throw new LeaseOwnershipLostError(
+          `LEASE_OWNERSHIP_LOST: Stale owner refused markFailed for ${publicationId}; existing status preserved.`
+        );
       }
       found.publicationStatus = details.retryable ? "FAILED_RETRYABLE" : "FAILED_PERMANENT";
       found.failureReason = details.reason;

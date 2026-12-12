@@ -46,6 +46,9 @@ export interface LedgerRecord {
   providerRequestId?: string | null;
   reservedAt?: string | null;
   leaseExpiresAt?: string | null;
+  leaseOwnerId?: string | null;
+  leaseToken?: string | null;
+  fencingVersion?: number;
   submittedAt?: string | null;
   publishedAt?: string | null;
   lastAttemptAt?: string | null;
@@ -96,6 +99,22 @@ export interface ReserveInput {
   skipSlotUniquenessCheck?: boolean;
 }
 
+export interface LeaseOwnership {
+  publicationId: string;
+  leaseOwnerId: string;
+  leaseToken: string;
+  fencingVersion: number;
+}
+
+export class LeaseOwnershipLostError extends Error {
+  public readonly code = "LEASE_OWNERSHIP_LOST";
+
+  constructor(message: string) {
+    super(message);
+    this.name = "LeaseOwnershipLostError";
+  }
+}
+
 export interface ReserveResult {
   acquired: boolean;
   outcome:
@@ -106,11 +125,13 @@ export interface ReserveResult {
     | "IN_FLIGHT_CONFLICT";
   reason: string;
   record: LedgerRecord;
+  ownership?: LeaseOwnership;
 }
 
 export interface IPublicationLedger {
   reservePublication(input: ReserveInput): Promise<ReserveResult>;
-  markSubmitting(publicationId: string): Promise<LedgerRecord | null>;
+  renewLease?(publicationId: string, ownership: LeaseOwnership, leaseMs?: number): Promise<LedgerRecord>;
+  markSubmitting(publicationId: string, ownership: LeaseOwnership): Promise<LedgerRecord | null>;
   markPublished(
     publicationId: string,
     details: {
@@ -119,12 +140,20 @@ export interface IPublicationLedger {
       providerRequestId?: string;
       subStatuses?: Record<string, string>;
       partial?: boolean;
+      ownership?: LeaseOwnership;
+      reconciledFromPending?: boolean;
+      expectedFencingVersion?: number;
     }
   ): Promise<LedgerRecord | null>;
-  markReconciliationRequired(publicationId: string, reason: string, uncertain?: boolean): Promise<LedgerRecord | null>;
+  markReconciliationRequired(
+    publicationId: string,
+    reason: string,
+    uncertain?: boolean,
+    ownership?: LeaseOwnership
+  ): Promise<LedgerRecord | null>;
   markFailed(
     publicationId: string,
-    details: { retryable: boolean; reason: string; subStatuses?: Record<string, string> }
+    details: { retryable: boolean; reason: string; subStatuses?: Record<string, string>; ownership: LeaseOwnership }
   ): Promise<LedgerRecord | null>;
   updateNotificationAndSubStatuses(
     publicationId: string,
@@ -264,6 +293,16 @@ export class FilePublicationLedger implements IPublicationLedger {
         if (dupContent.publicationStatus === "RESERVED" || dupContent.publicationStatus === "PUBLISHING") {
           const expired = Boolean(dupContent.leaseExpiresAt && new Date(dupContent.leaseExpiresAt).getTime() <= now.getTime());
           if (dupContent.submittedAt) {
+            if (!expired) {
+              return {
+                result: {
+                  acquired: false,
+                  outcome: "IN_FLIGHT_CONFLICT",
+                  reason: `In-flight submission active on ${dupContent.publicationId}.`,
+                  record: dupContent,
+                },
+              };
+            }
             dupContent.publicationStatus = "RECONCILIATION_REQUIRED";
             dupContent.reconciliationStatus = "PENDING";
             dupContent.failureReason = "Previous attempt submitted before crash/timeout; reconciliation required.";
@@ -288,7 +327,12 @@ export class FilePublicationLedger implements IPublicationLedger {
               },
             };
           }
+          const leaseOwnerId = `${input.workerId || input.executionId || `worker_${process.pid}`}_${crypto.randomBytes(4).toString("hex")}`;
+          const leaseToken = crypto.randomBytes(16).toString("hex");
           dupContent.attemptCount += 1;
+          dupContent.leaseOwnerId = leaseOwnerId;
+          dupContent.leaseToken = leaseToken;
+          dupContent.fencingVersion = Number(dupContent.fencingVersion || 1) + 1;
           dupContent.reservedAt = nowIso;
           dupContent.leaseExpiresAt = leaseExpiresIso;
           dupContent.lastAttemptAt = nowIso;
@@ -302,6 +346,12 @@ export class FilePublicationLedger implements IPublicationLedger {
               outcome: "RESERVED",
               reason: "Recovered expired pre-submission reservation.",
               record: dupContent,
+              ownership: {
+                publicationId: dupContent.publicationId,
+                leaseOwnerId,
+                leaseToken,
+                fencingVersion: dupContent.fencingVersion,
+              },
             },
           };
         }
@@ -350,6 +400,16 @@ export class FilePublicationLedger implements IPublicationLedger {
           if (slotMatch.publicationStatus === "RESERVED" || slotMatch.publicationStatus === "PUBLISHING") {
             const expired = Boolean(slotMatch.leaseExpiresAt && new Date(slotMatch.leaseExpiresAt).getTime() <= now.getTime());
             if (slotMatch.submittedAt) {
+              if (!expired) {
+                return {
+                  result: {
+                    acquired: false,
+                    outcome: "IN_FLIGHT_CONFLICT",
+                    reason: `In-flight slot submission active on ${slotMatch.publicationId}.`,
+                    record: slotMatch,
+                  },
+                };
+              }
               slotMatch.publicationStatus = "RECONCILIATION_REQUIRED";
               slotMatch.reconciliationStatus = "PENDING";
               slotMatch.failureReason = "Previous slot worker exited after submission; reconciliation required.";
@@ -374,7 +434,12 @@ export class FilePublicationLedger implements IPublicationLedger {
                 },
               };
             }
+            const leaseOwnerId = `${input.workerId || input.executionId || `worker_${process.pid}`}_${crypto.randomBytes(4).toString("hex")}`;
+            const leaseToken = crypto.randomBytes(16).toString("hex");
             slotMatch.attemptCount += 1;
+            slotMatch.leaseOwnerId = leaseOwnerId;
+            slotMatch.leaseToken = leaseToken;
+            slotMatch.fencingVersion = Number(slotMatch.fencingVersion || 1) + 1;
             slotMatch.originalContentHash = input.originalContentHash;
             slotMatch.normalizedContentHash = input.normalizedContentHash;
             slotMatch.semanticFingerprint = input.semanticFingerprint;
@@ -392,11 +457,22 @@ export class FilePublicationLedger implements IPublicationLedger {
                 outcome: "RESERVED",
                 reason: "Recovered expired slot reservation.",
                 record: slotMatch,
+                ownership: {
+                  publicationId: slotMatch.publicationId,
+                  leaseOwnerId,
+                  leaseToken,
+                  fencingVersion: slotMatch.fencingVersion,
+                },
               },
             };
           }
           if (slotMatch.publicationStatus === "FAILED_RETRYABLE" && input.allowRetryAfterPreSubmitFailure !== false) {
+            const leaseOwnerId = `${input.workerId || input.executionId || `worker_${process.pid}`}_${crypto.randomBytes(4).toString("hex")}`;
+            const leaseToken = crypto.randomBytes(16).toString("hex");
             slotMatch.attemptCount += 1;
+            slotMatch.leaseOwnerId = leaseOwnerId;
+            slotMatch.leaseToken = leaseToken;
+            slotMatch.fencingVersion = Number(slotMatch.fencingVersion || 1) + 1;
             slotMatch.originalContentHash = input.originalContentHash;
             slotMatch.normalizedContentHash = input.normalizedContentHash;
             slotMatch.semanticFingerprint = input.semanticFingerprint;
@@ -413,6 +489,12 @@ export class FilePublicationLedger implements IPublicationLedger {
                 outcome: "RESERVED",
                 reason: "Retrying confirmed pre-submission failure.",
                 record: slotMatch,
+                ownership: {
+                  publicationId: slotMatch.publicationId,
+                  leaseOwnerId,
+                  leaseToken,
+                  fencingVersion: slotMatch.fencingVersion,
+                },
               },
             };
           }
@@ -429,6 +511,8 @@ export class FilePublicationLedger implements IPublicationLedger {
         }
       }
 
+      const freshOwnerId = `${input.workerId || input.executionId || `worker_${process.pid}`}_${crypto.randomBytes(4).toString("hex")}`;
+      const freshToken = crypto.randomBytes(16).toString("hex");
       const rec: LedgerRecord = {
         publicationId: input.publicationId || `pub_${now.getTime()}_${crypto.randomBytes(4).toString("hex")}`,
         platform: input.platform,
@@ -455,6 +539,9 @@ export class FilePublicationLedger implements IPublicationLedger {
         providerRequestId: null,
         reservedAt: nowIso,
         leaseExpiresAt: leaseExpiresIso,
+        leaseOwnerId: freshOwnerId,
+        leaseToken: freshToken,
+        fencingVersion: 1,
         submittedAt: null,
         publishedAt: null,
         lastAttemptAt: nowIso,
@@ -472,16 +559,60 @@ export class FilePublicationLedger implements IPublicationLedger {
           outcome: "RESERVED",
           reason: "Atomic reservation acquired.",
           record: rec,
+          ownership: {
+            publicationId: rec.publicationId,
+            leaseOwnerId: freshOwnerId,
+            leaseToken: freshToken,
+            fencingVersion: 1,
+          },
         },
       };
     });
   }
 
-  public async markSubmitting(publicationId: string): Promise<LedgerRecord | null> {
-    const nowIso = new Date().toISOString();
+  public async renewLease(publicationId: string, ownership: LeaseOwnership, leaseMs: number = 120_000): Promise<LedgerRecord> {
+    const nowMs = Date.now();
+    const nextIso = new Date(nowMs + leaseMs).toISOString();
+    return this.withLock<LedgerRecord>((snap) => {
+      const found = snap.records.find((r) => r.publicationId === publicationId);
+      if (
+        !found ||
+        found.leaseOwnerId !== ownership.leaseOwnerId ||
+        found.leaseToken !== ownership.leaseToken ||
+        found.fencingVersion !== ownership.fencingVersion ||
+        found.publicationStatus !== "RESERVED" ||
+        found.submittedAt ||
+        (found.leaseExpiresAt && new Date(found.leaseExpiresAt).getTime() <= nowMs)
+      ) {
+        throw new LeaseOwnershipLostError(`LEASE_OWNERSHIP_LOST: Cannot renew stale/expired lease ${publicationId}.`);
+      }
+      found.leaseExpiresAt = nextIso;
+      found.updatedAt = new Date().toISOString();
+      return { mutate: true, result: found };
+    });
+  }
+
+  public async markSubmitting(publicationId: string, ownership: LeaseOwnership): Promise<LedgerRecord | null> {
+    if (!ownership || !ownership.leaseOwnerId || !ownership.leaseToken || !ownership.fencingVersion) {
+      throw new LeaseOwnershipLostError("LEASE_OWNERSHIP_LOST: Missing ownership credentials for markSubmitting.");
+    }
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
     return this.withLock<LedgerRecord | null>((snap) => {
       const found = snap.records.find((r) => r.publicationId === publicationId);
-      if (!found) return { result: null };
+      if (
+        !found ||
+        found.leaseOwnerId !== ownership.leaseOwnerId ||
+        found.leaseToken !== ownership.leaseToken ||
+        found.fencingVersion !== ownership.fencingVersion ||
+        found.publicationStatus !== "RESERVED" ||
+        found.submittedAt ||
+        (found.leaseExpiresAt && new Date(found.leaseExpiresAt).getTime() <= nowMs)
+      ) {
+        throw new LeaseOwnershipLostError(
+          `LEASE_OWNERSHIP_LOST: Stale or expired reservation (${publicationId}, version=${ownership.fencingVersion}) refused transition to PUBLISHING.`
+        );
+      }
       found.publicationStatus = "PUBLISHING";
       found.submittedAt = nowIso;
       found.lastAttemptAt = nowIso;
@@ -492,12 +623,36 @@ export class FilePublicationLedger implements IPublicationLedger {
 
   public async markPublished(
     publicationId: string,
-    details: { externalPostId: string; externalPostUrl?: string; providerRequestId?: string; subStatuses?: Record<string, string>; partial?: boolean }
+    details: {
+      externalPostId: string;
+      externalPostUrl?: string;
+      providerRequestId?: string;
+      subStatuses?: Record<string, string>;
+      partial?: boolean;
+      ownership?: LeaseOwnership;
+      reconciledFromPending?: boolean;
+      expectedFencingVersion?: number;
+    }
   ): Promise<LedgerRecord | null> {
+    if (!details.reconciledFromPending && !details.ownership) {
+      throw new LeaseOwnershipLostError("LEASE_OWNERSHIP_LOST: Ownership required for markPublished.");
+    }
     const nowIso = new Date().toISOString();
     return this.withLock<LedgerRecord | null>((snap) => {
       const found = snap.records.find((r) => r.publicationId === publicationId);
       if (!found) return { result: null };
+      if (details.ownership) {
+        if (
+          found.leaseOwnerId !== details.ownership.leaseOwnerId ||
+          found.leaseToken !== details.ownership.leaseToken ||
+          found.fencingVersion !== details.ownership.fencingVersion ||
+          !["RESERVED", "PUBLISHING", "PUBLISHED", "PARTIALLY_COMPLETED"].includes(found.publicationStatus)
+        ) {
+          throw new LeaseOwnershipLostError(`LEASE_OWNERSHIP_LOST: Stale owner refused markPublished for ${publicationId}.`);
+        }
+      } else if (!["RECONCILIATION_REQUIRED", "UNKNOWN_OUTCOME"].includes(found.publicationStatus)) {
+        throw new LeaseOwnershipLostError(`LEASE_OWNERSHIP_LOST: Cannot reconcile record in state ${found.publicationStatus}.`);
+      }
       found.publicationStatus = details.partial ? "PARTIALLY_COMPLETED" : "PUBLISHED";
       found.externalPostId = details.externalPostId;
       found.externalPostUrl = details.externalPostUrl ?? found.externalPostUrl ?? null;
@@ -514,12 +669,24 @@ export class FilePublicationLedger implements IPublicationLedger {
   public async markReconciliationRequired(
     publicationId: string,
     reason: string,
-    uncertain: boolean = true
+    uncertain: boolean = true,
+    ownership?: LeaseOwnership
   ): Promise<LedgerRecord | null> {
+    if (!ownership || !ownership.leaseOwnerId || !ownership.leaseToken || !ownership.fencingVersion) {
+      throw new LeaseOwnershipLostError("LEASE_OWNERSHIP_LOST: Ownership required for markReconciliationRequired.");
+    }
     const nowIso = new Date().toISOString();
     return this.withLock<LedgerRecord | null>((snap) => {
       const found = snap.records.find((r) => r.publicationId === publicationId);
       if (!found) return { result: null };
+      if (
+        found.leaseOwnerId !== ownership.leaseOwnerId ||
+        found.leaseToken !== ownership.leaseToken ||
+        found.fencingVersion !== ownership.fencingVersion ||
+        !["RESERVED", "PUBLISHING", "UNKNOWN_OUTCOME"].includes(found.publicationStatus)
+      ) {
+        throw new LeaseOwnershipLostError(`LEASE_OWNERSHIP_LOST: Stale owner refused markReconciliationRequired for ${publicationId}.`);
+      }
       found.publicationStatus = uncertain ? "RECONCILIATION_REQUIRED" : "UNKNOWN_OUTCOME";
       found.reconciliationStatus = "PENDING";
       found.failureReason = reason;
@@ -530,18 +697,24 @@ export class FilePublicationLedger implements IPublicationLedger {
 
   public async markFailed(
     publicationId: string,
-    details: { retryable: boolean; reason: string; subStatuses?: Record<string, string> }
+    details: { retryable: boolean; reason: string; subStatuses?: Record<string, string>; ownership: LeaseOwnership }
   ): Promise<LedgerRecord | null> {
+    if (!details.ownership || !details.ownership.leaseOwnerId || !details.ownership.leaseToken || !details.ownership.fencingVersion) {
+      throw new LeaseOwnershipLostError("LEASE_OWNERSHIP_LOST: Ownership required for markFailed.");
+    }
     const nowIso = new Date().toISOString();
     return this.withLock<LedgerRecord | null>((snap) => {
       const found = snap.records.find((r) => r.publicationId === publicationId);
       if (!found) return { result: null };
-      if (found.publicationStatus === "PUBLISHED" || found.publicationStatus === "PARTIALLY_COMPLETED" || found.externalPostId) {
-        found.publicationStatus = "PARTIALLY_COMPLETED";
-        found.failureReason = details.reason;
-        if (details.subStatuses) found.subStatuses = details.subStatuses;
-        found.updatedAt = nowIso;
-        return { mutate: true, result: found };
+      if (
+        found.leaseOwnerId !== details.ownership.leaseOwnerId ||
+        found.leaseToken !== details.ownership.leaseToken ||
+        found.fencingVersion !== details.ownership.fencingVersion ||
+        !["RESERVED", "PUBLISHING"].includes(found.publicationStatus)
+      ) {
+        throw new LeaseOwnershipLostError(
+          `LEASE_OWNERSHIP_LOST: Stale owner refused markFailed for ${publicationId}; existing status preserved.`
+        );
       }
       found.publicationStatus = details.retryable ? "FAILED_RETRYABLE" : "FAILED_PERMANENT";
       found.failureReason = details.reason;

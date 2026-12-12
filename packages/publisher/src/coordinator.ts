@@ -562,6 +562,12 @@ export class PublicationCoordinator {
     }
 
     const activePubId = reservation.record.publicationId;
+    const ownership = reservation.ownership || {
+      publicationId: activePubId,
+      leaseOwnerId: reservation.record.leaseOwnerId || "",
+      leaseToken: reservation.record.leaseToken || "",
+      fencingVersion: Number(reservation.record.fencingVersion || 1),
+    };
     subStatuses[primaryKey] = "RESERVED";
 
     // Explicit Simulation path (never records fake live IDs into production history!)
@@ -586,6 +592,7 @@ export class PublicationCoordinator {
         externalPostId: simExtId,
         externalPostUrl: simUrl,
         subStatuses: subStatuses as unknown as Record<string, string>,
+        ownership,
       });
 
       return {
@@ -622,6 +629,7 @@ export class PublicationCoordinator {
             retryable: false,
             reason: "No valid LinkedIn author URN resolved.",
             subStatuses: { ...subStatuses, linkedin: "FAILED_PERMANENT" },
+            ownership,
           });
           throw new PublicationGuardError(
             "UNRESOLVED_AUTHOR",
@@ -669,8 +677,8 @@ export class PublicationCoordinator {
         };
 
         // Mark submitted right before the first live POST attempt!
-        // Fail closed if authoritative storage cannot persist submission stamp.
-        await ledger.markSubmitting(activePubId);
+        // Fail closed if authoritative storage cannot persist submission stamp or lease ownership was lost.
+        await ledger.markSubmitting(activePubId, ownership);
         subStatuses.linkedin = "RESERVED";
 
         for (let attempt = 0; attempt <= this.defaultRetryDelayMs.length; attempt++) {
@@ -693,7 +701,7 @@ export class PublicationCoordinator {
             // Network timeout / disconnect after POST might have landed on provider -> reconcile, NEVER auto-retry POST!
             const msg = `Verify LinkedIn activity before retrying: ${redactSecrets(netErr?.message || "timeout")}`;
             subStatuses.linkedin = "RECONCILIATION_REQUIRED";
-            await ledger.markReconciliationRequired(activePubId, msg, true);
+            await ledger.markReconciliationRequired(activePubId, msg, true, ownership);
             await this.dispatchOutboxNotification(req, ledger, activePubId, "RECONCILIATION_REQUIRED", {
               platform: req.platform,
               publicationId: activePubId,
@@ -744,7 +752,7 @@ export class PublicationCoordinator {
             if (!restliId) {
               const missingIdMsg = "Verify LinkedIn activity before retrying: LinkedIn returned 2xx without an external post ID.";
               subStatuses.linkedin = "RECONCILIATION_REQUIRED";
-              await ledger.markReconciliationRequired(activePubId, missingIdMsg, true);
+              await ledger.markReconciliationRequired(activePubId, missingIdMsg, true, ownership);
               return {
                 success: false,
                 publicationId: activePubId,
@@ -808,7 +816,7 @@ export class PublicationCoordinator {
           if (response.status >= 500 || errText.includes("DUPLICATE_POST")) {
             const reason = `Verify LinkedIn activity before retrying: LinkedIn response HTTP ${response.status}.`;
             subStatuses.linkedin = "RECONCILIATION_REQUIRED";
-            await ledger.markReconciliationRequired(activePubId, reason, true);
+            await ledger.markReconciliationRequired(activePubId, reason, true, ownership);
             return {
               success: false,
               publicationId: activePubId,
@@ -840,6 +848,7 @@ export class PublicationCoordinator {
             retryable: !permanent,
             reason,
             subStatuses: subStatuses as unknown as Record<string, string>,
+            ownership,
           });
 
           return {
@@ -865,7 +874,7 @@ export class PublicationCoordinator {
           };
         }
       } else if (req.platform === Platform.MEDIUM) {
-        await ledger.markSubmitting(activePubId);
+        await ledger.markSubmitting(activePubId, ownership);
         const meRes = await fetchFn("https://api.medium.com/v1/me", {
           headers: { Authorization: `Bearer ${tokenForPlatform}`, Accept: "application/json" },
         });
@@ -873,7 +882,7 @@ export class PublicationCoordinator {
           const permanent = meRes.status === 401 || meRes.status === 403;
           subStatuses.medium = permanent ? "FAILED_PERMANENT" : "FAILED_RETRYABLE";
           const reason = `Medium /v1/me HTTP ${meRes.status}`;
-          await ledger.markFailed(activePubId, { retryable: !permanent, reason });
+          await ledger.markFailed(activePubId, { retryable: !permanent, reason, ownership });
           return {
             success: false,
             publicationId: activePubId,
@@ -898,7 +907,7 @@ export class PublicationCoordinator {
         const meData: any = await meRes.json();
         const userId = meData?.data?.id;
         const postTags = (req.content.seoKeywords || req.content.hashtags || ["software-engineering"]).slice(0, 5);
-        const retryableMed = [429, 500, 502, 503, 504];
+        const retryableMed = [429];
         const medBackoffs = inTest ? [5, 10, 15] : this.defaultRetryDelayMs;
         let postRes: Response | null = null;
         for (let mAttempt = 0; mAttempt <= medBackoffs.length; mAttempt++) {
@@ -928,8 +937,8 @@ export class PublicationCoordinator {
           const isAmbiguous = st >= 500;
           subStatuses.medium = isAmbiguous ? "RECONCILIATION_REQUIRED" : "FAILED_PERMANENT";
           const reason = `Medium create post HTTP ${st}`;
-          if (isAmbiguous) await ledger.markReconciliationRequired(activePubId, reason, true);
-          else await ledger.markFailed(activePubId, { retryable: false, reason });
+          if (isAmbiguous) await ledger.markReconciliationRequired(activePubId, reason, true, ownership);
+          else await ledger.markFailed(activePubId, { retryable: false, reason, ownership });
           return {
             success: false,
             publicationId: activePubId,
@@ -956,7 +965,7 @@ export class PublicationCoordinator {
         externalUrl = rawResponse?.data?.url || `https://medium.com/p/${externalId}`;
         subStatuses.medium = "PUBLISHED";
       } else if (req.platform === Platform.DEVTO) {
-        await ledger.markSubmitting(activePubId);
+        await ledger.markSubmitting(activePubId, ownership);
         const cleanTags = (req.content.seoKeywords || req.content.hashtags || ["software", "typescript"])
           .map((t: string) => t.replace(/[^a-zA-Z0-9]/g, "").toLowerCase())
           .filter(Boolean)
@@ -983,8 +992,8 @@ export class PublicationCoordinator {
           const isAmbiguous = res.status >= 500;
           subStatuses.devto = isAmbiguous ? "RECONCILIATION_REQUIRED" : "FAILED_PERMANENT";
           const reason = `Dev.to API HTTP ${res.status}`;
-          if (isAmbiguous) await ledger.markReconciliationRequired(activePubId, reason, true);
-          else await ledger.markFailed(activePubId, { retryable: false, reason });
+          if (isAmbiguous) await ledger.markReconciliationRequired(activePubId, reason, true, ownership);
+          else await ledger.markFailed(activePubId, { retryable: false, reason, ownership });
           return {
             success: false,
             publicationId: activePubId,
@@ -1013,13 +1022,41 @@ export class PublicationCoordinator {
       }
     } catch (err: any) {
       if (err instanceof PublicationGuardError) throw err;
+      if (err?.code === "LEASE_OWNERSHIP_LOST") {
+        logStructuredEvent({
+          correlationId,
+          pipelineId,
+          publicationId: activePubId,
+          executionId,
+          platform: req.platform,
+          accountHash,
+          contentHash: fingerprints.normalizedContentHash,
+          scheduleSlot,
+          stage: "LEASE_FENCING",
+          status: PublicationState.SKIPPED_ALREADY_PUBLISHED,
+          errorCategory: "LEASE_OWNERSHIP_LOST",
+          message: redactSecrets(err?.message || "Lease ownership lost to newer worker."),
+        });
+        throw new PublicationGuardError(
+          "LEASE_OWNERSHIP_LOST",
+          PublicationState.SKIPPED_ALREADY_PUBLISHED,
+          redactSecrets(err?.message || "Lease ownership lost before submission.")
+        );
+      }
+      if (err?.code === "RESERVATION_STORAGE_UNAVAILABLE") {
+        throw new PublicationGuardError(
+          "RESERVATION_STORAGE_UNAVAILABLE",
+          PublicationState.FAILED_PERMANENT,
+          redactSecrets(err?.message || "PostgreSQL reservation storage unavailable.")
+        );
+      }
       const msg = redactSecrets(err?.message || "Unexpected publishing error");
-      await ledger.markReconciliationRequired(activePubId, msg, true);
+      await ledger.markReconciliationRequired(activePubId, msg, true, ownership).catch(() => {});
       throw err;
     }
 
     if (!externalId) {
-      await ledger.markReconciliationRequired(activePubId, "No externalPostId returned after submission.", true);
+      await ledger.markReconciliationRequired(activePubId, "No externalPostId returned after submission.", true, ownership);
       return {
         success: false,
         publicationId: activePubId,
@@ -1047,6 +1084,7 @@ export class PublicationCoordinator {
       externalPostUrl: externalUrl,
       subStatuses: subStatuses as unknown as Record<string, string>,
       partial: false,
+      ownership,
     });
 
     // Step 13: Independent history persistence (non-fatal to publication truth!)
@@ -1117,6 +1155,7 @@ export class PublicationCoordinator {
       externalPostUrl: externalUrl,
       subStatuses: subStatuses as unknown as Record<string, string>,
       partial: anyWarning,
+      ownership,
     });
 
     logStructuredEvent({

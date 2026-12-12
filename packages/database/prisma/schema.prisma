@@ -859,6 +859,9 @@ model PublicationLedger {
   providerRequestId     String?
   reservedAt            DateTime?
   leaseExpiresAt        DateTime?
+  leaseOwnerId          String?
+  leaseToken            String?
+  fencingVersion        Int                    @default(1)
   submittedAt           DateTime?
   publishedAt           DateTime?
   lastAttemptAt         DateTime?
