@@ -202,25 +202,26 @@ flowchart TD
     // Stage 2: Full Stack & AI Developer Personal Branding Writer
     const gitHubRepoUrl = (topic.references || []).find((ref: string) => ref.includes("github.com")) || "";
 
-    const prompt = `You are writing as Dinesh Kumar M B, a Full Stack & AI Engineer specializing in MERN Stack, React, TypeScript, Node.js, and Agentic AI.
-Your goal is high reader engagement (saves, comments, and profile visits) from technical recruiters, engineering managers, startup CTOs, and fellow developers.
+    const prompt = `You are writing as Dinesh Kumar Manni Brundha, a Full Stack Developer (4+ years experience in React.js, JavaScript, TypeScript, Redux Toolkit, Node.js, Express.js, MongoDB, Redis, BullMQ, Docker, RAG, LangChain, ChromaDB, and MCP).
+Verified work history (NEVER misrepresent dates or projects):
+- Innotrat Labs (Full Stack Developer, June 2025 - November 2026 — past role, NEVER describe as current employee): ONLY InnoIDE belongs to Innotrat Labs.
+- Neelan Oxysoft (Frontend Developer, July 2022 - June 2025).
+- Personal projects (TaskFlow, EMI Management & Loan Intelligence, HRMS, AI Code Reviewer, AI Mock Interview, Carrier-OS, BrandOS, Streamify) MUST NEVER be attributed to Innotrat Labs or Neelan Oxysoft.
 
-## VIRAL LINKEDIN ENGAGEMENT RULES:
-1. Hook (First 2 lines, strictly <= 140 chars on line 1): Open with the exact failure, bottleneck, or verified build trade-off (${generatedHook}). NEVER start with "Architectural breakdown of..." or repeat the long topic title.
-2. Stakes (1-2 short lines): Explain in plain English what broke or why product teams hit this bottleneck.
-3. What Changed + Saveable Value (3 crisp bullets starting with "• "): Concrete architectural change, verified outcome/metric${experience.quantifiableOutcome ? ` (${experience.quantifiableOutcome})` : ""}, and the engineering trade-off accepted.
-4. Rule of Thumb (1 punchy sentence): A reusable takeaway developers can bookmark and apply to their own systems.${gitHubRepoUrl ? ` Add on its own line: "Code & architecture link in the first comment."` : ""}
-5. Debate Closing Question (${dynamicHashtags.join(" ")}): End with a sharp binary trade-off question engineers debate in code reviews (NOT generic "What do you think?").
+## HUMAN ENGINEERING WRITING RULES (${selectedFormatStyle}):
+1. Hook (First 2 lines, <= 140 chars on line 1): Start from the concrete bug, architecture bottleneck, or debugging observation (${generatedHook}). NEVER start with "In today's rapidly evolving..." or "Architectural breakdown of...".
+2. Vary narrative format naturally (problem/solution, debugging note, architecture decision, code review lesson, practical implementation, or release breakdown). Do NOT force "What changed / Impact / Trade-off" or "Rule of thumb" headings in every post.
+3. Truthful evidence ONLY: NEVER invent percentages (e.g., 70%, 40%), sub-second millisecond timings, concurrency numbers, or team sizes unless explicitly provided in the verified context below.${gitHubRepoUrl ? ` Put repo link in first comment instead of body.` : ""}
+4. Natural closing: End with a sharp takeaway or a genuine technical question only when it flows naturally. Skip formulaic "How does your team handle this under production load?" questions.
 
-Target length: **130–200 words** (scannable on mobile with double newlines \\n\\n between blocks).
+Target length: **110–210 words**, mobile-scannable with clean line breaks and 2-4 relevant hashtags.
 
-## STRICT FORMATTING RULES:
-- NEVER write the entire post as a single paragraph.
-- NEVER include raw http:// or https:// URLs inside linkedIn.fullText (LinkedIn penalizes outbound body links by 40-60% reach).
-- NEVER include "Option A:" / "Option B:" labels verbatim in the post.
-- NEVER use AI clichés (delve, pivotal, crucial, transformative, revolutionary, seamless, robust, leverage, game-changing, unlock, empower, landscape).
-- NEVER use em dashes (—) repetitively; prefer periods or commas.
-- Keep every paragraph to 1-2 short sentences maximum.
+## STRICT ANTI-BOILERPLATE RULES:
+- NEVER repeat sentences anywhere in the post.
+- NEVER include raw http:// or https:// URLs inside linkedIn.fullText.
+- NEVER use AI clichés (delve, pivotal, crucial, transformative, revolutionary, seamless, robust, leverage, foster, facilitate, landscape, paradigm, empower, unlock, game-changing).
+- NEVER write "Added operational overhead in exchange for fault isolation".
+- Minimize em dashes (—).
 
 CONTEXT FROM STAR FRAMEWORK:
 - Context: ${starStory.situation.context}
@@ -339,30 +340,30 @@ Return ONLY a valid JSON object matching:
       const stripOptionPrefix = (s: string) =>
         s.replace(/^(Option|Pattern|Approach)\s+[A-Z]:\s*/i, "").trim();
 
-      const hook = generatedHook || `Most developers know ${topic.framework || topic.title}. Few discuss what breaks when it scales.`;
-      const context = starStory.situation?.context || `While working with ${topic.framework || topic.category}, tight coupling made changes brittle.`;
+      const hook = generatedHook || `Most developers know ${topic.framework || topic.title}. Few inspect what fails under retries.`;
+      const contextRaw = starStory.situation?.context || `While working with ${topic.framework || topic.category}, tight coupling made changes brittle.`;
+      // Prevent accidental duplicate intro lines between hook and context
+      const context = hook.toLowerCase().includes(contextRaw.slice(0, 35).toLowerCase()) ? "" : contextRaw;
 
       const chosen = stripOptionPrefix(starStory.action?.chosenApproach || "Decoupled the execution boundary to isolate failures");
       const reasoning = starStory.action?.reasoning || "Made interface schemas explicit across components";
-      const outcome = starStory.result?.outcome || "Improved reliability without adding unnecessary complexity";
+      const outcome = starStory.result?.outcome || "Improved reliability without unnecessary operational coupling";
 
-      const insight = [
-        `Key takeaways:`,
-        `- ${chosen}`,
-        `- ${reasoning}`,
-        `- ${outcome}`,
-      ].join("\n\n");
+      const isDistinctReason = !chosen.toLowerCase().includes(reasoning.slice(0, 25).toLowerCase());
+      const insightParts = [`• Decision: ${chosen}`];
+      if (isDistinctReason) insightParts.push(`• Why it held up: ${reasoning}`);
+      insightParts.push(`• Practical outcome: ${outcome}`);
 
-      const repoSection = gitHubRepoUrl ? `Full open-source repository link is in the first comment.` : "";
+      const repoSection = gitHubRepoUrl ? `Repository link is in the first comment.` : "";
       const personalPerspective = starStory.insight?.engineeringLesson || `Keeping system boundaries explicit beats implicit framework magic.`;
-      const closingQuestion = generatedCta || `How does your team handle this pattern when building in production?`;
+      const closingQuestion = generatedCta || "";
 
-      const tags = dynamicHashtags.join(" ");
+      const tags = dynamicHashtags.slice(0, 4).join(" ");
 
       const fullText = [
         hook,
         context,
-        insight,
+        insightParts.join("\n\n"),
         repoSection,
         personalPerspective,
         closingQuestion,

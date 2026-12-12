@@ -15,7 +15,7 @@ export class ExperienceMatcherEngine {
         id: "exp_neelan_real",
         title: "Enterprise React, TypeScript & Express RBAC Modules (Neelan Oxysoft)",
         tech: ["React", "React.js", "TypeScript", "Node.js", "Express", "Tailwind CSS", "REST API", "MERN Stack", "Frontend Engineering"],
-        description: "Delivered 10+ production modules integrating Node.js/Express JWT RBAC and Redux Toolkit, cutting re-renders by 35%.",
+        description: "Delivered React.js, Node.js/Express JWT RBAC, and Redux Toolkit modules with normalized state slices at Neelan Oxysoft (July 2022 – June 2025).",
       },
       {
         id: "exp_taskflow_real",
@@ -39,7 +39,7 @@ export class ExperienceMatcherEngine {
         id: "exp_streamify_review_real",
         title: "Streamify (WebRTC/Socket.IO), AI Code Reviewer & Mock Interview App",
         tech: ["React", "Node.js", "MongoDB", "Express", "WebRTC", "Socket.io", "Gemini", "Tailwind CSS", "Full Stack"],
-        description: "Engineered P2P WebRTC video rooms (sub-100ms latency), sub-2.5s Express proxy Gemini code audits, and Web Speech API interview scoring.",
+        description: "Engineered P2P WebRTC video rooms with Socket.IO signaling, Express proxy Gemini code audits, and Web Speech API interview scoring.",
       },
     ];
 

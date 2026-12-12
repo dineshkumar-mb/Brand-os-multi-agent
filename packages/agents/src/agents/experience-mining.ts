@@ -31,7 +31,7 @@ const DEFAULT_REALISTIC_EXPERIENCE_LOGS: ExperienceLog[] = [
     solutionApproach: "Standardized Redux Toolkit state slices, reusable Tailwind component libraries, and centralized JWT + RBAC route guards.",
     tradeoffs: ["Upfront component abstraction took extra sprint time before accelerating delivery across 10+ enterprise modules."],
     keyLessons: ["Predictable state slices and reusable UI primitives cut UI regressions and speed up every subsequent module."],
-    metricsOrOutcome: "Reduced component re-renders by 35%, improved initial load speed by 20%, and shipped 10+ production modules on schedule.",
+    metricsOrOutcome: "Delivered React.js, TypeScript, Redux Toolkit, and Tailwind modules with normalized state slices and RBAC guards on schedule (Neelan Oxysoft, July 2022 – June 2025).",
     createdAt: new Date(Date.now() - 10 * 86400000).toISOString(),
   },
   // ── 3. TaskFlow: Multi-Tenant SaaS & Redis/BullMQ Queues ────────────────
@@ -45,7 +45,7 @@ const DEFAULT_REALISTIC_EXPERIENCE_LOGS: ExperienceLog[] = [
     solutionApproach: "Designed MongoDB tenant scoping, BullMQ Redis queues for async jobs, and natural-language-to-JSON AI ticket parsing.",
     tradeoffs: ["Multi-tenant isolation and webhook idempotency added backend validation complexity over single-tenant CRUD."],
     keyLessons: ["Queueing webhook and AI parsing work with Redis/BullMQ keeps SaaS API endpoints fast and fault-isolated."],
-    metricsOrOutcome: "Saved 40% sprint planning time with automated natural-language ticket creation and multi-tenant RBAC.",
+    metricsOrOutcome: "Automated natural-language sprint ticket breakdown and queue isolation across multi-tenant RBAC workspaces.",
     createdAt: new Date(Date.now() - 6 * 86400000).toISOString(),
   },
   // ── 4. AI Financial Assistant: OCR + ChromaDB RAG Pipeline ──────────────
@@ -59,7 +59,7 @@ const DEFAULT_REALISTIC_EXPERIENCE_LOGS: ExperienceLog[] = [
     solutionApproach: "Separated deterministic Node.js amortization formulas from Gemini text synthesis and constrained answers strictly to ChromaDB RAG chunks.",
     tradeoffs: ["Document OCR chunking and metadata filtering added ingestion latency in exchange for grounded, zero-hallucination financial answers."],
     keyLessons: ["Never let an LLM compute financial math—combine RAG for policy retrieval with deterministic backend formulas."],
-    metricsOrOutcome: "Delivered 70% faster financial query resolution with deterministic EMI math and source-grounded RAG citations.",
+    metricsOrOutcome: "Grounded financial document queries in ChromaDB RAG citations backed by deterministic Node.js EMI calculations.",
     createdAt: new Date(Date.now() - 8 * 86400000).toISOString(),
   },
   // ── 5. Brand OS: 12-Agent Swarm & Multi-Provider AI Gateway ─────────────
@@ -93,7 +93,7 @@ const DEFAULT_REALISTIC_EXPERIENCE_LOGS: ExperienceLog[] = [
   // ── 7. AI Code Review: Express Proxy & AST Security Audits ──────────────
   {
     id: "exp_07_ai_code_reviewer",
-    title: "AI Code Review — Rate-Limited Express Proxy & Sub-2.5s AST Audits",
+    title: "AI Code Review — Rate-Limited Express Proxy & Structured AST Audits",
     category: "Developer Tools & AI",
     description: "Engineered automated code review assistant using a rate-limited Express proxy gateway, Google Gemini Flash, and an interactive React diff viewer.",
     technologiesUsed: ["React.js", "Node.js", "Express.js", "Gemini", "Tailwind CSS"],
@@ -101,7 +101,7 @@ const DEFAULT_REALISTIC_EXPERIENCE_LOGS: ExperienceLog[] = [
     solutionApproach: "Moved inference behind a rate-limited Express proxy and enforced structured JSON schemas for AST, leak, and Big-O diagnostics.",
     tradeoffs: ["Strict JSON output schemas occasionally require fallback parsing when analyzing malformed or incomplete user snippets."],
     keyLessons: ["Always proxy AI calls through a backend rate-limiter and enforce structured response schemas for reliable UI rendering."],
-    metricsOrOutcome: "Delivered sub-2.5s automated code analysis with side-by-side React syntax diff visualization.",
+    metricsOrOutcome: "Delivered structured AST, security, and complexity code analysis with a side-by-side React syntax diff viewer.",
     createdAt: new Date(Date.now() - 7 * 86400000).toISOString(),
   },
   // ── 8. Streamify: MERN WebRTC Mesh & Socket.IO Signaling ────────────────
@@ -115,7 +115,7 @@ const DEFAULT_REALISTIC_EXPERIENCE_LOGS: ExperienceLog[] = [
     solutionApproach: "Engineered deterministic Socket.IO offer/answer/ICE signaling handlers with STUN/TURN fallback and responsive video grids.",
     tradeoffs: ["Peer-to-peer WebRTC mesh keeps server media bandwidth at zero but limits room size compared to SFU servers."],
     keyLessons: ["Separating lightweight Socket.IO signaling from peer-to-peer media channels keeps real-time MERN apps responsive."],
-    metricsOrOutcome: "Achieved sub-100ms real-time media latency with P2P WebRTC video, audio, and chat.",
+    metricsOrOutcome: "Delivered peer-to-peer WebRTC video, voice, and encrypted messaging with deterministic Socket.IO signaling.",
     createdAt: new Date(Date.now() - 9 * 86400000).toISOString(),
   },
   // ── 9. AI Mock Interview: Web Speech API & Gemini Evaluation ────────────

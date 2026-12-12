@@ -71,7 +71,7 @@ export class HumanizationAgent {
     /transform your development workflow/gi,
     /whether you're a beginner or expert/gi,
 
-    // 4. Manufactured Conclusions & Engagement Bait
+    // 4. Manufactured Conclusions, Recurring Boilerplate & Engagement Bait
     /the future belongs to/gi,
     /ultimately, success depends on/gi,
     /this is just the beginning/gi,
@@ -80,6 +80,13 @@ export class HumanizationAgent {
     /what do you think\?/gi,
     /agree or disagree\?/gi,
     /drop your thoughts below/gi,
+    /added operational overhead in exchange for fault isolation\.?/gi,
+    /the real payoff(?: in [^.!\n]+)? isn'?t the(?: api)? syntax\.?/gi,
+    /black-box ai workflows fail user trust\.?/gi,
+    /our [^.!\n]+ integration test suite was completely green\.?/gi,
+    /the workflow still failed under real load\.?/gi,
+    /how does your team handle(?: the [^.?\n]+)? trade-?off under production load\?/gi,
+    /\brule of thumb:\s*/gi,
   ];
 
   public sanitize(

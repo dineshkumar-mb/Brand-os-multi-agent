@@ -19,6 +19,7 @@ import {
   Topic,
   VisualType,
   WritingContext,
+  validateTechnicalContentQuality,
 } from "@brand-os/shared";
 
 // Export all Master Agents
@@ -608,9 +609,18 @@ export class AgentOrchestrator {
     if (!imageRelevanceRes.data.passed) rejectionReasons.push(...imageRelevanceRes.data.rejectionReasons);
     if (!postDeduplicationRes.data.passed) rejectionReasons.push(...postDeduplicationRes.data.rejectionReasons);
     if (!linkedinAlgorithmRes.data.passed) rejectionReasons.push(...linkedinAlgorithmRes.data.rejectionReasons);
+    const primaryQualityCheck = validateTechnicalContentQuality(linkedInPost.fullText, {
+      verifiedEvidenceTexts: experience.quantifiableOutcome ? [experience.quantifiableOutcome] : [],
+      allowHypotheticalNumbers: true,
+      strictBoilerplate: true,
+    });
+    if (!primaryQualityCheck.passed) {
+      rejectionReasons.push(...primaryQualityCheck.violations.map((v) => v.message));
+    }
 
     const passedAllGates =
       rejectionReasons.length === 0 &&
+      primaryQualityCheck.passed &&
       techReview.data.passed &&
       originality.data.passed &&
       imageRelevanceRes.data.passed &&
@@ -727,23 +737,45 @@ export class AgentOrchestrator {
       const pubRes = await this.publisherAgent.publishContent(linkedInPost, devToArticle, { mode: requestedMode }, pipelineId);
       publishResult = pubRes.data.linkedInResult;
 
-      postHistoryTracker.addPublishedPost({
-        id: publishResult?.externalId || `post_${Date.now()}`,
-        title: linkedInPost.title,
-        platform: Platform.LINKEDIN,
-        category: selectedTopic.category,
-        framework: selectedTopic.framework || "Architecture",
-        supportingTech: selectedTopic.keywords || ["TypeScript"],
-        keywords: selectedTopic.keywords || ["Architecture"],
-        hook: linkedInPost.hook,
-        fullText: linkedInPost.fullText,
-        publishedAt: new Date().toISOString(),
-      });
+      if (publishResult?.success && publishResult?.mode === "LIVE" && publishResult?.externalId) {
+        postHistoryTracker.addPublishedPost({
+          id: publishResult.externalId,
+          title: linkedInPost.title,
+          platform: Platform.LINKEDIN,
+          category: selectedTopic.category,
+          framework: selectedTopic.framework || "Architecture",
+          supportingTech: selectedTopic.keywords || ["TypeScript"],
+          keywords: selectedTopic.keywords || ["Architecture"],
+          hook: linkedInPost.hook,
+          fullText: linkedInPost.fullText,
+          publishedAt: publishResult.publishedAt || new Date().toISOString(),
+        });
 
-      // Record demonstrated skills in SkillEvidenceRegistry
-      const skillsToRecord = winningCand.demonstratedSkills || [selectedTopic.category, selectedTopic.framework || ""];
-      for (const sk of skillsToRecord) {
-        if (sk) skillEvidenceRegistry.recordSkillDemonstration(sk, publishResult?.externalId || `post_${Date.now()}`);
+        const skillsToRecord = winningCand.demonstratedSkills || [selectedTopic.category, selectedTopic.framework || ""];
+        for (const sk of skillsToRecord) {
+          if (sk) skillEvidenceRegistry.recordSkillDemonstration(sk, publishResult.externalId);
+        }
+      } else if (
+        publishResult &&
+        !publishResult.success &&
+        (publishResult.state === "SKIPPED_DUPLICATE" ||
+          publishResult.state === "SKIPPED_ALREADY_PUBLISHED" ||
+          publishResult.state === "RECONCILIATION_REQUIRED")
+      ) {
+        return {
+          status: "NO_POST_TODAY",
+          pipelineId,
+          reason: publishResult.reason || publishResult.message || `Publish halted by guard (${publishResult.state})`,
+          candidatesEvaluated: competitionRes.rawCount,
+          missingSignals: [publishResult.state],
+          dailyIntelligenceSummary,
+          topic: selectedTopic,
+          linkedInPost: null,
+          devToArticle: null,
+          qualityGateResult,
+          executionTrace,
+          publishResult,
+        };
       }
     }
 
@@ -931,13 +963,25 @@ export class AgentOrchestrator {
     if (fallbackTechDepth < 75) fallbackRejectionReasons.push(`TechnicalDepth ${fallbackTechDepth} < 75`);
     if (fallbackOriginScore < 65) fallbackRejectionReasons.push(`Originality ${fallbackOriginScore} < 65`);
     if (fallbackVisualNovelty < 70) fallbackRejectionReasons.push(`VisualNovelty ${fallbackVisualNovelty} < 70`);
+    if (!fallbackTechReview.data.passed) fallbackRejectionReasons.push(...fallbackTechReview.data.reviewNotes);
     if (!fallbackImageRelevanceRes.data.passed) fallbackRejectionReasons.push(...fallbackImageRelevanceRes.data.rejectionReasons);
     if (!fallbackPostDeduplication.data.passed) fallbackRejectionReasons.push(...fallbackPostDeduplication.data.rejectionReasons);
     if (!fallbackLinkedinAlgorithmRes.data.passed) fallbackRejectionReasons.push(...fallbackLinkedinAlgorithmRes.data.rejectionReasons);
+    const fallbackQualityCheck = validateTechnicalContentQuality(linkedInPost.fullText, {
+      verifiedEvidenceTexts: minedExp.quantifiableOutcome ? [minedExp.quantifiableOutcome] : [],
+      allowHypotheticalNumbers: true,
+      strictBoilerplate: true,
+    });
+    if (!fallbackQualityCheck.passed) {
+      fallbackRejectionReasons.push(...fallbackQualityCheck.violations.map((v) => v.message));
+    }
     const hasCriticalRejection =
+      !fallbackQualityCheck.passed ||
+      !fallbackTechReview.data.passed ||
       !fallbackPostDeduplication.data.passed ||
+      !fallbackLinkedinAlgorithmRes.data.passed ||
       fallbackRejectionReasons.some((r) =>
-        /duplicat|repetition|cooldown|threshold_exceeded|external link hazard|wall of text/i.test(r)
+        /duplicat|repetition|cooldown|threshold_exceeded|external link hazard|wall of text|boilerplate|unverified/i.test(r)
       );
     const fallbackPassed = !hasCriticalRejection && fallbackHumanWriting >= 70 && fallbackTechDepth >= 70;
     const fallbackOverallScore = Math.round(
@@ -1006,23 +1050,51 @@ export class AgentOrchestrator {
       const pubRes = await this.publisherAgent.publishContent(linkedInPost, devToArticle, { mode: requestedMode }, pipelineId);
       publishResult = pubRes.data.linkedInResult;
 
-      postHistoryTracker.addPublishedPost({
-        id: publishResult?.externalId || `post_fallback_${Date.now()}`,
-        title: linkedInPost.title,
-        platform: Platform.LINKEDIN,
-        category: selectedTopic.category,
-        framework: selectedTopic.framework || "Architecture",
-        supportingTech: selectedTopic.supportingTech || ["TypeScript"],
-        keywords: selectedTopic.keywords || ["Architecture"],
-        hook: linkedInPost.hook,
-        fullText: linkedInPost.fullText,
-        publishedAt: new Date().toISOString(),
-      });
+      if (publishResult?.success && publishResult?.mode === "LIVE" && publishResult?.externalId) {
+        postHistoryTracker.addPublishedPost({
+          id: publishResult.externalId,
+          title: linkedInPost.title,
+          platform: Platform.LINKEDIN,
+          category: selectedTopic.category,
+          framework: selectedTopic.framework || "Architecture",
+          supportingTech: selectedTopic.supportingTech || ["TypeScript"],
+          keywords: selectedTopic.keywords || ["Architecture"],
+          hook: linkedInPost.hook,
+          fullText: linkedInPost.fullText,
+          publishedAt: publishResult.publishedAt || new Date().toISOString(),
+        });
 
-      // Record demonstrated skills in SkillEvidenceRegistry
-      const fallbackSkills = selectedTopic.supportingTech || [selectedTopic.category, selectedTopic.framework || ""];
-      for (const sk of fallbackSkills) {
-        if (sk) skillEvidenceRegistry.recordSkillDemonstration(sk, publishResult?.externalId || `post_fallback_${Date.now()}`);
+        const fallbackSkills = selectedTopic.supportingTech || [selectedTopic.category, selectedTopic.framework || ""];
+        for (const sk of fallbackSkills) {
+          if (sk) skillEvidenceRegistry.recordSkillDemonstration(sk, publishResult.externalId);
+        }
+      } else if (
+        publishResult &&
+        !publishResult.success &&
+        (publishResult.state === "SKIPPED_DUPLICATE" ||
+          publishResult.state === "SKIPPED_ALREADY_PUBLISHED" ||
+          publishResult.state === "RECONCILIATION_REQUIRED")
+      ) {
+        return {
+          status: "NO_POST_TODAY",
+          pipelineId,
+          reason: publishResult.reason || publishResult.message || `Fallback publish halted by guard (${publishResult.state})`,
+          candidatesEvaluated,
+          missingSignals: [publishResult.state],
+          dailyIntelligenceSummary: {
+            signalsScanned: candidatesEvaluated,
+            verifiedEvents: candidatesEvaluated,
+            freshEvents: candidatesEvaluated,
+            novelOpportunities: candidatesEvaluated,
+            experienceMatches: 1,
+            careerQualified: 0,
+          },
+          topic: selectedTopic,
+          linkedInPost: null,
+          devToArticle: null,
+          qualityGateResult,
+          publishResult,
+        };
       }
     }
 

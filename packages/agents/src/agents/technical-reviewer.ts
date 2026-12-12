@@ -3,6 +3,7 @@ import {
   AgentResult,
   ResearchOutput,
   TechnicalCredibilityResult,
+  validateTechnicalContentQuality,
 } from "@brand-os/shared";
 import { MinedExperienceNarrative } from "./experience-mining";
 
@@ -127,7 +128,32 @@ export class TechnicalReviewerAgent {
       }
     }
 
-    // 4D: Calculate Evidence / Authenticity Score (30% Weight)
+    // 4D: Evidence, Identity, Boilerplate & Metric Fabrication Gate
+    const evidenceTexts = [
+      experience?.quantifiableOutcome || "",
+      experience?.engineeringDecision || "",
+      experience?.projectContext || "",
+      ...(experience?.tradeoffsFaced || []),
+      ...(experience?.lessonsLearned || []),
+    ].filter(Boolean);
+
+    const qualityCheck = validateTechnicalContentQuality(text, {
+      verifiedEvidenceTexts: evidenceTexts,
+      allowHypotheticalNumbers: true,
+      strictBoilerplate: true,
+    });
+    if (!qualityCheck.passed) {
+      for (const violation of qualityCheck.violations) {
+        if (violation.matchedText) flaggedPhrases.push(violation.matchedText);
+        reviewNotes.push(`[Evidence Gate] ${violation.message}`);
+        if (violation.code === "UNSUPPORTED_METRIC_CLAIM" || violation.code === "UNSUPPORTED_EMPLOYMENT_CLAIM") {
+          benchmarkClaimsVerified = false;
+        }
+      }
+      accuracyScore = Math.max(0, accuracyScore - qualityCheck.violations.length * 10);
+    }
+
+    // 4E: Calculate Evidence / Authenticity Score (30% Weight)
     let evidenceAuthenticityScore = 100;
     if (!hasBuildMatch) {
       evidenceAuthenticityScore = 75;
@@ -138,9 +164,16 @@ export class TechnicalReviewerAgent {
       if (!benchmarkClaimsVerified) evidenceAuthenticityScore -= 25;
       evidenceAuthenticityScore -= (flaggedPhrases.length * 5);
     }
+    if (!qualityCheck.passed) {
+      evidenceAuthenticityScore = Math.min(evidenceAuthenticityScore, 55);
+    }
     evidenceAuthenticityScore = Math.max(0, Math.min(100, evidenceAuthenticityScore));
 
-    const credibilityGatePassed = evidenceAuthenticityScore >= 70 && firstPersonClaimsVerified && benchmarkClaimsVerified;
+    const credibilityGatePassed =
+      evidenceAuthenticityScore >= 70 &&
+      firstPersonClaimsVerified &&
+      benchmarkClaimsVerified &&
+      qualityCheck.passed;
 
     const passed = accuracyScore >= 80 && syntaxValid && securityChecksPassed && credibilityGatePassed;
 
