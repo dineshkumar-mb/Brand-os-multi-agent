@@ -13,7 +13,7 @@ Scheduler / API / Worker / CLI
   -> 5. Layer 1-3 Fingerprinting (exactContentHash, normalizedContentHash, semanticFingerprint, simHash)
   -> 6. Live History + Near-Duplicate check (reloads postHistoryTracker, checks >= 0.90 / 0.75-0.89)
   -> 7. Schedule slot key derivation (Asia/Kolkata local date for slot, UTC for stored timestamps)
-  -> 8. Atomic Reservation in PublicationLedger (OS wx lock + Prisma sync when DB online)
+  -> 8. Atomic Reservation in Authoritative PublicationLedger (PostgreSQL transaction + P2002 unique constraints + conditional lease CAS in production/LIVE; fails closed with ReservationStorageUnavailableError if DB unreachable; file-locked storage restricted strictly to isolated dev/test runs)
   -> 9. Mark PUBLISHING (stamps submittedAt BEFORE external HTTP POST)
   -> 10. Execute external API request (429 Retry-After honored; 5xx/timeout -> RECONCILIATION_REQUIRED)
   -> 11. Persist externalPostId & canonical URL immediately in PublicationLedger
