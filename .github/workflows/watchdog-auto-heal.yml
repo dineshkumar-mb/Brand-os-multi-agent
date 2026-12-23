@@ -27,8 +27,14 @@ jobs:
     timeout-minutes: 5
     permissions:
       actions: write
+      contents: read
 
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
       - name: Validate Scheduled Posting Day
         id: check-day
         run: |
@@ -56,7 +62,7 @@ jobs:
           TODAY=$(date -u '+%Y-%m-%d')
           echo "Today's date (UTC): $TODAY"
 
-          RUNS=$(curl -s \
+          RUNS=$(curl -fsS \
             -H "Authorization: Bearer $GH_TOKEN" \
             -H "Accept: application/vnd.github.v3+json" \
             "https://api.github.com/repos/$REPO/actions/workflows/daily-automated-post.yml/runs?per_page=30")
@@ -68,7 +74,7 @@ jobs:
           today = '$TODAY'
           force = '$FORCE'.lower() == 'true'
 
-          runs = data.get('workflow_runs', [])
+          runs = data['workflow_runs']
           today_runs = [r for r in runs if r.get('created_at', '').startswith(today)]
 
           # Check for in-progress or queued runs
@@ -85,15 +91,15 @@ jobs:
           failed_count = len(failed_runs)
           latest_failed_id = str(failed_runs[0].get('id', '')) if failed_runs else ''
 
-          if force:
-              should_trigger = not has_active
-              reason = 'FORCED_TRIGGER' if should_trigger else 'RUN_ALREADY_ACTIVE'
-          elif has_active:
+          if has_active:
               should_trigger = False
               reason = 'RUN_ALREADY_ACTIVE'
           elif found_success:
               should_trigger = False
               reason = 'ALREADY_SUCCEEDED_TODAY'
+          elif any(r.get('conclusion') not in ['failure', 'success'] for r in today_runs):
+              should_trigger = False
+              reason = 'UNCONFIRMED_RUN_STATE'
           elif failed_count >= 3:
               should_trigger = False
               reason = 'MAX_FAILURE_THRESHOLD_REACHED'
@@ -135,67 +141,14 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           FAILED_RUN_ID: ${{ steps.check-runs.outputs.latest_failed_id }}
-        run: |
-          echo "Checking whether latest failure was an unrecoverable auth error (Run $FAILED_RUN_ID)..."
-
-          JOBS=$(curl -s \
-            -H "Authorization: Bearer $GH_TOKEN" \
-            -H "Accept: application/vnd.github.v3+json" \
-            "https://api.github.com/repos/$REPO/actions/runs/$FAILED_RUN_ID/jobs")
-
-          # A successful publish step followed by failed history writeback is
-          # not a failed post; the receipt is already available for recovery.
-          HISTORY_FAILED=$(printf '%s' "$JOBS" | python3 -c '
-          import json, sys
-          jobs = json.load(sys.stdin)["jobs"]
-          print(str(any(
-              step.get("name") == "Commit and Push Updated Post History"
-              and step.get("conclusion") == "failure"
-              for job in jobs for step in job.get("steps", [])
-          )).lower())
-          ')
-          echo "history_failed=$HISTORY_FAILED" >> "$GITHUB_OUTPUT"
-          if [ "$HISTORY_FAILED" = "true" ]; then
-            echo "::warning::Publish completed; recover history without publishing again."
-            exit 0
-          fi
-
-          FAILED_JOB_ID=$(echo "$JOBS" | python3 -c "
-          import sys, json
-          data = json.load(sys.stdin)
-          failed_id = ''
-          for job in data.get('jobs', []):
-              if job.get('conclusion') == 'failure':
-                  failed_id = str(job.get('id', ''))
-                  break
-          print(failed_id)
-          " 2>/dev/null || echo "")
-
-          IS_AUTH_ERROR="false"
-          if [ -n "$FAILED_JOB_ID" ]; then
-            JOB_LOG=$(curl -s -L \
-              -H "Authorization: Bearer $GH_TOKEN" \
-              -H "Accept: application/vnd.github.v3+json" \
-              "https://api.github.com/repos/$REPO/actions/jobs/$FAILED_JOB_ID/logs" | tail -n 250 2>/dev/null || echo "")
-
-            if echo "$JOB_LOG" | grep -qi "RECONCILIATION_REQUIRED\|UNKNOWN_OUTCOME\|LEASE_OWNERSHIP_LOST\|exit code 43\|exit code 44\|Publish outcome is uncertain\|Verify LinkedIn activity"; then
-              echo "WARNING: Ambiguous/fenced/post-publish state detected; blocking automatic retry."
-              HISTORY_FAILED="true"
-            fi
-            if echo "$JOB_LOG" | grep -qi "RESERVATION_STORAGE_UNAVAILABLE\|DATABASE_URL secret is missing\|Refusing localhost PostgreSQL\|401\|INVALID_ACCESS_TOKEN\|EXPIRED_ACCESS_TOKEN\|MissingAccessTokenError\|Unauthorized"; then
-              echo "CRITICAL: Authentication error detected in latest failed run logs."
-              IS_AUTH_ERROR="true"
-            fi
-          fi
-
-          echo "is_auth_error=$IS_AUTH_ERROR" >> $GITHUB_OUTPUT
+        # Shared classifier blocks RESERVATION_STORAGE_UNAVAILABLE and LEASE_OWNERSHIP_LOST.
+        run: python3 .github/workflows/classify-failure.py
 
       - name: Trigger Daily Post Pipeline
         if: |
           steps.check-day.outputs.is_scheduled_day == 'true' &&
           steps.check-runs.outputs.should_trigger == 'true' &&
-          (steps.check-runs.outputs.latest_failed_id == '' || steps.check-auth-error.outputs.is_auth_error == 'false') &&
-          steps.check-auth-error.outputs.history_failed != 'true'
+          (steps.check-runs.outputs.latest_failed_id == '' || steps.check-auth-error.outputs.retry_allowed == 'true')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
@@ -216,23 +169,22 @@ jobs:
             exit 1
           fi
 
-      - name: Alert Telegram on Fatal Authentication Error
-        if: steps.check-auth-error.outputs.is_auth_error == 'true'
+      - name: Alert Telegram on blocked retry
+        if: steps.check-auth-error.outputs.retry_allowed == 'false'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           REPO: ${{ github.repository }}
           FAILED_ID: ${{ steps.check-runs.outputs.latest_failed_id }}
+          STRATEGY: ${{ steps.check-auth-error.outputs.strategy }}
+          REASON: ${{ steps.check-auth-error.outputs.reason }}
         run: |
-          echo "Watchdog Standing Down: LinkedIn token is expired or unauthorized."
+          echo "Watchdog standing down: $STRATEGY"
           if [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ]; then
-            MSG=$(printf "🚨 *Watchdog Alert: LinkedIn Token Expired*\n\nThe daily post pipeline cannot publish because LINKEDIN_ACCESS_TOKEN is invalid or expired (HTTP 401).\n\n• *Run ID*: %s\n• *Action Required*: Refresh OAuth token and update LINKEDIN_ACCESS_TOKEN in GitHub Secrets.\n• [Inspect GitHub Run](https://github.com/%s/actions/runs/%s)" "$FAILED_ID" "$REPO" "$FAILED_ID")
+            MSG=$(printf 'Watchdog: %s\n%s\nhttps://github.com/%s/actions/runs/%s' "$STRATEGY" "$REASON" "$REPO" "$FAILED_ID")
             curl -s -X POST "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage" \
               --data-urlencode "chat_id=$TELEGRAM_CHAT_ID" \
-              --data-urlencode "parse_mode=Markdown" \
-              --data-urlencode "text=$MSG" || true
-          else
-            echo "Telegram alert skipped: TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID secret is not set."
+              --data-urlencode "text=$MSG" >/dev/null || true
           fi
 
       - name: Alert Telegram on Maximum Failure Threshold

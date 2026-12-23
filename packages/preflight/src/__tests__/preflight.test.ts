@@ -3,12 +3,12 @@ import { PreflightService } from "../index";
 
 // Mock the config module
 vi.mock("@brand-os/config", () => ({
-  loadConfig: () => ({
+  loadConfig: vi.fn(() => ({
     NODE_ENV: "test",
     DATABASE_URL: "postgresql://localhost:5432",
     REDIS_URL: "redis://localhost:6379",
     JWT_SECRET: "mock_jwt_secret",
-  }),
+  })),
 }));
 
 // Mock the database client
@@ -21,6 +21,7 @@ vi.mock("@brand-os/database", () => ({
 // Mock the redis client
 vi.mock("redis", () => ({
   createClient: vi.fn().mockImplementation(() => ({
+    isOpen: true,
     on: vi.fn(),
     connect: vi.fn().mockResolvedValue(true),
     ping: vi.fn().mockResolvedValue("PONG"),
@@ -57,4 +58,23 @@ describe("Preflight Health Check Service Tests", () => {
     expect(dbCheck?.success).toBe(false);
     expect(dbCheck?.error).toContain("Connection refused");
   });
+  it("blocks production before contacting publishing platforms when Redis fails", async () => {
+    const { loadConfig } = await import("@brand-os/config");
+    const { createClient } = await import("redis");
+    vi.mocked(loadConfig).mockReturnValueOnce({
+      ...loadConfig(), NODE_ENV: "production", PUBLISH_MODE: "LIVE",
+    });
+    vi.mocked(createClient).mockReturnValueOnce({
+      isOpen: true, on: vi.fn(), connect: vi.fn().mockRejectedValue(new Error("Redis connection timeout")),
+      disconnect: vi.fn(), ping: vi.fn(),
+    } as any);
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    try {
+      await expect(new PreflightService().run()).rejects.toMatchObject({ code: "REDIS_UNAVAILABLE" });
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
 });

@@ -75,6 +75,11 @@ jobs:
       - name: Typecheck All Workspace Packages
         run: pnpm -r typecheck
 
+      - name: Test failure-classification safety
+        run: |
+          python3 .github/workflows/test_classify_failure.py
+          node --test scratch/__tests__/github-output.node.cjs
+
       - name: Run Real PostgreSQL & Redis Distributed Ledger Suite
         run: pnpm --filter @brand-os/database test
 

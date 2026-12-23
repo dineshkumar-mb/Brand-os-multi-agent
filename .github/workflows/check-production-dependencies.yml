@@ -1,0 +1,27 @@
+name: Check Production Dependencies (No Publish)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  dependency-health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @brand-os/database db:generate
+      - name: Read-only PostgreSQL and Redis checks
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          REDIS_URL: ${{ secrets.REDIS_URL }}
+        run: pnpm exec ts-node --transpile-only scratch/check-production-dependencies.ts
