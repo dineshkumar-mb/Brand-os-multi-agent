@@ -41,7 +41,8 @@ export async function probeRedis(url: string | undefined, timeoutMs = 10000): Pr
       else if (/WRONGPASS|NOAUTH|AUTH failed/i.test(err.message ?? "")) reason = "AUTH_REJECTED";
       else if (["ENOTFOUND", "EAI_AGAIN"].includes(err.code ?? "")) reason = "DNS_FAILED";
       else if (err.code === "ECONNREFUSED") reason = "CONNECTION_REFUSED";
-      else if (/TLS|CERT|SSL/i.test(err.code ?? "")) reason = "TLS_FAILED";
+      else if (err.code === "ECONNRESET") reason = "CONNECTION_RESET";
+      else if (/TLS|CERT|SSL|UNABLE_TO_VERIFY_LEAF_SIGNATURE/i.test(err.code ?? "")) reason = "TLS_FAILED";
     }
     return { success: false, reason };
   } finally {
