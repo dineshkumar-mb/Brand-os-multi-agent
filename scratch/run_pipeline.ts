@@ -16,6 +16,7 @@ import { preflightService } from "../packages/preflight/src/index";
 import { prisma, publicationLedgerStore } from "../packages/database/src/index";
 setGlobalPublicationLedger(publicationLedgerStore as any);
 const { acquirePublishClaim, claimPath } = require("./publish-claim.cjs");
+const { formatGithubOutput } = require("./github-output.cjs");
 let claimAttempted = false;
 let publishStarted = false;
 let linkedInConfirmed = false;
@@ -57,7 +58,7 @@ function writeGitHubOutput(key: string, value: string) {
   const outputPath = process.env.GITHUB_OUTPUT;
   if (outputPath) {
     try {
-      fs.appendFileSync(outputPath, `${key}=${value}\n`);
+      fs.appendFileSync(outputPath, formatGithubOutput(key, value));
     } catch (err: any) {
       console.warn("[GitHub Output] Failed to write output:", err.message);
     }
@@ -743,7 +744,7 @@ ${mediumPublishResult ? `- **Medium Article URL**: [View Medium Article](${mediu
 
 main().catch(async (err) => {
   const safeErrMsg = redactSecrets(err?.message || "Unknown error");
-  logStructured("ERROR", "fatal", `Pipeline failed with error: ${safeErrMsg}`, { stack: redactSecrets(err?.stack || "") });
+  logStructured("ERROR", "fatal", `Pipeline failed with error: ${safeErrMsg}`, { stack: redactSecrets(err?.stack || ""), failureCode: err?.code === "REDIS_UNAVAILABLE" ? "REDIS_UNAVAILABLE" : err?.code === "RESERVATION_STORAGE_UNAVAILABLE" ? "RESERVATION_STORAGE_UNAVAILABLE" : err?.code === "LEASE_OWNERSHIP_LOST" ? "LEASE_OWNERSHIP_LOST" : "UNCLASSIFIED", publishAttempted: publishStarted });
   console.error("\n❌ Pipeline failed with error:", safeErrMsg);
   writeGitHubOutput("status", "failure");
   writeGitHubOutput("published", String(linkedInConfirmed));
@@ -768,6 +769,9 @@ main().catch(async (err) => {
     // Best-effort notification
   }
 
+  if (err?.code === "REDIS_UNAVAILABLE") {
+    process.exit(42); // Configuration/dependency failure: stop automated retries.
+  }
   if (err?.code === "LEASE_OWNERSHIP_LOST") {
     process.exit(44);
   }

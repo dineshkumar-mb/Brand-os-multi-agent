@@ -42,7 +42,7 @@ jobs:
       - name: Install Monorepo Dependencies
         run: pnpm install --no-frozen-lockfile
 
-      - name: Verify Shared Production PostgreSQL Connectivity & Schema
+      - name: Verify Required Production Secrets
         env:
           DATABASE_URL: ${{ secrets['DATABASE_URL'] }}
           REDIS_URL: ${{ secrets['REDIS_URL'] }}
@@ -54,6 +54,10 @@ jobs:
               exit 1
             fi
           done
+      - name: Verify Shared Production PostgreSQL Connectivity & Schema
+        env:
+          DATABASE_URL: ${{ secrets['DATABASE_URL'] }}
+        run: |
           case "$DATABASE_URL" in
             *localhost*|*127.0.0.1*)
               echo "FATAL: Refusing localhost PostgreSQL connection in LIVE scheduled workflow."
@@ -70,7 +74,7 @@ jobs:
               console.log("Shared production PostgreSQL connectivity and publication_ledger schema verified.");
               await prisma.$disconnect();
             })().catch(async (err) => {
-              console.error("FATAL: Authoritative PostgreSQL check failed (run migrate-production-db.yml first):", err.code || "DB_ERR");
+              console.error("FATAL: Authoritative PostgreSQL connectivity or schema check failed:", err.code || "DB_ERR");
               await prisma.$disconnect().catch(() => {});
               process.exit(1);
             });
@@ -142,7 +146,7 @@ jobs:
                   await prisma.$disconnect().catch(() => {});
                 });
               ')
-              if [ "$LEDGER_BLOCKED" = "true" ]; then
+              if [ "$LEDGER_BLOCKED" != "false" ]; then
                 echo "Authoritative PostgreSQL ledger already holds a blocking/in-flight/reconciliation state or is unreachable. Halting retries."
                 break
               fi

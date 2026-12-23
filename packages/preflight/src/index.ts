@@ -1,6 +1,6 @@
 import { loadConfig, Config } from "@brand-os/config";
 import { prisma } from "@brand-os/database";
-import { createClient } from "redis";
+import { probeRedis } from "./redis-probe";
 import fs from "fs";
 import path from "path";
 
@@ -57,31 +57,20 @@ export class PreflightService {
       }
     }
 
-    // 3. Redis Connection Check
-    if (config.REDIS_URL) {
-      try {
-        const client = createClient({ url: config.REDIS_URL });
-        // Set short connection timeout for health checks
-        client.on("error", () => {});
-        await Promise.race([
-          client.connect(),
-          new Promise((_, reject) => setTimeout(() => reject(new Error("Redis connection timeout")), 3000))
-        ]);
-        await client.ping();
-        await client.disconnect();
-        results.push({
-          success: true,
-          component: "Redis",
-          message: "Redis connection established and responding to PING.",
-        });
-      } catch (err: any) {
-        results.push({
-          success: false,
-          component: "Redis",
-          message: "Failed to connect to configured Redis instance (connection details redacted).",
-          error: err.message,
-        });
-        console.error("[Preflight Service] ❌ Redis check failed:", err.message);
+    // 3. Redis Connection Check (fail before platform access in production/LIVE).
+    const redisResult = await probeRedis(config.REDIS_URL);
+    if (redisResult.success) {
+      results.push({ success: true, component: "Redis", message: "Redis PING succeeded." });
+    } else {
+      results.push({
+        success: false,
+        component: "Redis",
+        message: "Redis connectivity failed (details redacted).",
+        error: redisResult.reason,
+      });
+      console.error("[Preflight Service] Redis check failed:", redisResult.reason);
+      if (config.NODE_ENV === "production" || config.PUBLISH_MODE === "LIVE") {
+        throw Object.assign(new Error("Redis preflight failed: " + redisResult.reason), { code: "REDIS_UNAVAILABLE" });
       }
     }
 
