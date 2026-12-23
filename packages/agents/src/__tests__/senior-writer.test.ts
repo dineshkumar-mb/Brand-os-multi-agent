@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import {
   TechnicalWriterAgent,
   WritingQualityEvaluator,
@@ -6,6 +6,12 @@ import {
   HookEngine,
   TradeoffEngine,
 } from "../index";
+
+vi.mock("@brand-os/ai-gateway", () => ({
+  aiGateway: {
+    execute: vi.fn().mockRejectedValue(new Error("Offline test environment")),
+  },
+}));
 import {
   HookType,
   DiscussionCtaType,

@@ -15,7 +15,7 @@ const mockFetch = vi.fn().mockImplementation(async (url: string) => {
   if (url.includes("dev.to")) {
     return { ok: true, json: async () => [{ title: "Dev.to rising tech", tag_list: ["ai"] }] };
   }
-  return { ok: true, json: async () => ({}) };
+  return { ok: true, json: async () => ({}), text: async () => "" };
 });
 global.fetch = mockFetch;
 
@@ -96,7 +96,7 @@ describe("Agent Swarm Orchestrator & Smoke Tests", () => {
 
   it("should successfully execute the full swarm pipeline and pass smoke checks", async () => {
     const orchestrator = new AgentOrchestrator();
-    const result = await orchestrator.executePipeline({ autoPublish: false, pipelineId: "test_pipeline_id" });
+    const result = await orchestrator.executePipeline({ autoPublish: false, pipelineId: "test_pipeline_id", historicalPosts: [] });
 
     expect(result).toBeDefined();
     expect(result.linkedInPost?.title).toBeDefined();
@@ -132,7 +132,7 @@ describe("Agent Swarm Orchestrator & Smoke Tests", () => {
 
     const orchestrator = new AgentOrchestrator();
     await expect(
-      orchestrator.executePipeline({ autoPublish: false, pipelineId: "test_short_id" })
+      orchestrator.executePipeline({ autoPublish: false, pipelineId: "test_short_id", historicalPosts: [] })
     ).rejects.toThrow("fullText is too short");
   });
 });

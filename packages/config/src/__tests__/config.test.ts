@@ -34,8 +34,22 @@ describe("Config Validation & Loader Tests", () => {
     process.env.REDIS_URL = "redis://localhost:6379";
     process.env.JWT_SECRET = "secret";
     delete process.env.OPENROUTER_API_KEY;
+    delete process.env.GEMINI_API_KEY;
     delete process.env.NVIDIA_NIM_API_KEY;
 
-    expect(() => loadConfig(true)).toThrowError(/OPENROUTER_API_KEY or NVIDIA_NIM_API_KEY/);
+    expect(() => loadConfig(true)).toThrowError(/OPENROUTER_API_KEY, GEMINI_API_KEY, or NVIDIA_NIM_API_KEY/);
+  });
+
+  it("should accept GEMINI_API_KEY as a valid production AI provider", () => {
+    process.env.NODE_ENV = "production";
+    process.env.DATABASE_URL = "postgresql://localhost:5432";
+    process.env.REDIS_URL = "redis://localhost:6379";
+    process.env.JWT_SECRET = "secret";
+    delete process.env.OPENROUTER_API_KEY;
+    delete process.env.NVIDIA_NIM_API_KEY;
+    process.env.GEMINI_API_KEY = "real_gemini_key";
+
+    const config = loadConfig(true);
+    expect(config.GEMINI_API_KEY).toBe("real_gemini_key");
   });
 });

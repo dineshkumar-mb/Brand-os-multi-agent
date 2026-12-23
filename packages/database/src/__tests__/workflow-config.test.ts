@@ -35,14 +35,20 @@ describe("TEST 8 — Production Workflow & Migration Configuration Safety Audit"
     expect(content).not.toMatch(/postgresql:\/\/[^\n]*localhost:5432/i);
   });
 
-  it("ensures self-healing and watchdog workflows block auto-retry on DB outage and lease ownership loss", () => {
+  it("ensures self-healing and watchdog workflows block auto-retry on DB outage, Redis outage, and lease ownership loss via shared classifier", () => {
     const heal = readRepoFile(".github/workflows/self-healing-agent.yml");
     const watchdog = readRepoFile(".github/workflows/watchdog-auto-heal.yml");
+    const classifier = readRepoFile(".github/workflows/classify-failure.py");
 
-    expect(heal).toContain("RESERVATION_STORAGE_UNAVAILABLE");
-    expect(heal).toContain("LEASE_OWNERSHIP_LOST");
-    expect(watchdog).toContain("RESERVATION_STORAGE_UNAVAILABLE");
-    expect(watchdog).toContain("LEASE_OWNERSHIP_LOST");
+    expect(heal).toContain("python3 .github/workflows/classify-failure.py");
+    expect(heal).toContain("steps.diagnose.outputs.retry_allowed == 'true'");
+    expect(heal).not.toContain("parse_mode=Markdown");
+    expect(watchdog).toContain("python3 .github/workflows/classify-failure.py");
+    expect(watchdog).toContain("steps.check-auth-error.outputs.retry_allowed == 'true'");
+    expect(classifier).toContain("RESERVATION_STORAGE_UNAVAILABLE");
+    expect(classifier).toContain("REDIS_UNAVAILABLE");
+    expect(classifier).toContain("LEASE_OWNERSHIP_LOST");
+    expect(classifier).toContain("retry_allowed={str(strategy == 'RETRY_DEPS').lower()}");
   });
 
   it("ensures version-controlled PostgreSQL Prisma migrations exist without UTF-8 BOM", () => {

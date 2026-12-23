@@ -77,4 +77,31 @@ describe("Preflight Health Check Service Tests", () => {
     }
   });
 
+  it("throws RESERVATION_STORAGE_UNAVAILABLE code on DB failure when PUBLISH_MODE is lowercase live", async () => {
+    const { loadConfig } = await import("@brand-os/config");
+    const { prisma } = await import("@brand-os/database");
+    vi.mocked(loadConfig).mockReturnValueOnce({
+      ...loadConfig(), NODE_ENV: "test", PUBLISH_MODE: "live",
+    });
+    prisma.$queryRaw = vi.fn().mockRejectedValueOnce(new Error("DB offline"));
+    await expect(new PreflightService().run()).rejects.toMatchObject({
+      code: "RESERVATION_STORAGE_UNAVAILABLE",
+    });
+  });
+
+  it("blocks Redis failure when PUBLISH_MODE is lowercase live", async () => {
+    const { loadConfig } = await import("@brand-os/config");
+    const { createClient } = await import("redis");
+    vi.mocked(loadConfig).mockReturnValueOnce({
+      ...loadConfig(), NODE_ENV: "test", PUBLISH_MODE: "live",
+    });
+    vi.mocked(createClient).mockReturnValueOnce({
+      isOpen: true, on: vi.fn(), connect: vi.fn().mockRejectedValue(new Error("Redis down")),
+      disconnect: vi.fn(), ping: vi.fn(),
+    } as any);
+    await expect(new PreflightService().run()).rejects.toMatchObject({
+      code: "REDIS_UNAVAILABLE",
+    });
+  });
+
 });

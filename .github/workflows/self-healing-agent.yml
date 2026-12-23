@@ -135,11 +135,10 @@ jobs:
           echo "NON-RECOVERABLE ERROR: $STRATEGY - $REASON"
           echo "Manual intervention required. Self-Healing Agent cannot auto-fix this."
           if [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ]; then
-            MSG=$(printf "🚨 *Self-Healing Agent Alert: %s*\n\n• *Run ID*: %s\n• *Reason*: %s\n• [Inspect GitHub Run](https://github.com/%s/actions/runs/%s)" "$STRATEGY" "$FAILED_RUN_ID" "$REASON" "$REPO" "$FAILED_RUN_ID")
+            MSG=$(printf 'Self-Healing Agent Alert: %s\nRun ID: %s\nReason: %s\nhttps://github.com/%s/actions/runs/%s' "$STRATEGY" "$FAILED_RUN_ID" "$REASON" "$REPO" "$FAILED_RUN_ID")
             curl -s -X POST "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage" \
               --data-urlencode "chat_id=$TELEGRAM_CHAT_ID" \
-              --data-urlencode "parse_mode=Markdown" \
-              --data-urlencode "text=$MSG" || true
+              --data-urlencode "text=$MSG" >/dev/null || true
           else
             echo "Telegram alert skipped: TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID secret is not set."
           fi

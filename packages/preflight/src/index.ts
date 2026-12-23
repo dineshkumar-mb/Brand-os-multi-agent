@@ -36,6 +36,11 @@ export class PreflightService {
       throw err; // Fail immediately
     }
 
+    const isLiveOrProd =
+      config.NODE_ENV === "production" ||
+      config.PUBLISH_MODE?.toUpperCase() === "LIVE" ||
+      process.env.PUBLISH_MODE?.toUpperCase() === "LIVE";
+
     // 2. Database Connection Check
     try {
       await prisma.$queryRaw`SELECT 1`;
@@ -52,8 +57,11 @@ export class PreflightService {
         error: err.message,
       });
       console.error("[Preflight Service] ❌ Database check failed:", err.message);
-      if (config.NODE_ENV === "production" || process.env.PUBLISH_MODE?.toUpperCase() === "LIVE") {
-        throw new Error(`RESERVATION_STORAGE_UNAVAILABLE: Authoritative database check failed: ${err.message}`);
+      if (isLiveOrProd) {
+        throw Object.assign(
+          new Error(`RESERVATION_STORAGE_UNAVAILABLE: Authoritative database check failed: ${err.message}`),
+          { code: "RESERVATION_STORAGE_UNAVAILABLE" }
+        );
       }
     }
 
@@ -69,7 +77,7 @@ export class PreflightService {
         error: redisResult.reason,
       });
       console.error("[Preflight Service] Redis check failed:", redisResult.reason);
-      if (config.NODE_ENV === "production" || config.PUBLISH_MODE === "LIVE") {
+      if (isLiveOrProd) {
         throw Object.assign(new Error("Redis preflight failed: " + redisResult.reason), { code: "REDIS_UNAVAILABLE" });
       }
     }
@@ -102,6 +110,7 @@ export class PreflightService {
 
     // 5. AI Providers Check
     const hasOpenRouter = config.OPENROUTER_API_KEY && !config.OPENROUTER_API_KEY.includes("placeholder");
+    const hasGemini = config.GEMINI_API_KEY && !config.GEMINI_API_KEY.includes("placeholder");
     const hasNvidia = config.NVIDIA_NIM_API_KEY && !config.NVIDIA_NIM_API_KEY.includes("placeholder");
 
     if (hasOpenRouter) {
@@ -127,6 +136,31 @@ export class PreflightService {
           error: err.message,
         });
         console.warn("[Preflight Service] ⚠️ OpenRouter check failed:", err.message);
+      }
+    }
+
+    if (hasGemini) {
+      try {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(config.GEMINI_API_KEY!)}`, {
+          method: "GET",
+        });
+        if (res.ok) {
+          results.push({
+            success: true,
+            component: "AI Providers (Gemini)",
+            message: "Gemini API is accessible and authenticated.",
+          });
+        } else {
+          throw new Error(`Gemini API returned HTTP ${res.status}`);
+        }
+      } catch (err: any) {
+        results.push({
+          success: false,
+          component: "AI Providers (Gemini)",
+          message: "Failed to connect or authenticate with Gemini API.",
+          error: `HTTP or network check failed`,
+        });
+        console.warn("[Preflight Service] ⚠️ Gemini check failed (details redacted).");
       }
     }
 
@@ -163,7 +197,6 @@ export class PreflightService {
           throw new Error("LinkedIn Access Token is too short to be valid.");
         }
 
-        const isLiveOrProd = config.PUBLISH_MODE === "LIVE" || config.NODE_ENV === "production";
         if (isLiveOrProd) {
           try {
             const liRes = await fetch("https://api.linkedin.com/v2/userinfo", {
@@ -219,7 +252,7 @@ export class PreflightService {
     }
 
     // Process overall failure if critical components fail
-    const isLivePublishing = config.PUBLISH_MODE === "LIVE" || config.NODE_ENV === "production";
+    const isLivePublishing = isLiveOrProd;
     const criticalFailures = results.filter((r) => {
       if (r.success) return false;
       if (r.component === "Environment" || r.component === "Filesystem") return true;

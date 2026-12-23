@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import {
   TechnicalReviewerAgent,
   ExperienceMiningAgent,
@@ -7,6 +7,12 @@ import {
   DecisionGateAgent,
 } from "../index";
 import { Topic, ResearchOutput, HistoricalPostRecord, Platform, STARStory, StoryMode } from "@brand-os/shared";
+
+vi.mock("@brand-os/ai-gateway", () => ({
+  aiGateway: {
+    execute: vi.fn().mockRejectedValue(new Error("Offline test environment")),
+  },
+}));
 
 describe("Technical Credibility Gate & 7-Dimension Scoring Unit Tests", () => {
   const reviewer = new TechnicalReviewerAgent();

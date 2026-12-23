@@ -145,7 +145,7 @@ function checkIdempotency(postText: string, topicTitle?: string): { isDuplicate:
   return { isDuplicate: false, hash, dateKey };
 }
 
-function recordPublishedState(dateKey: string, hash: string, externalId: string) {
+function recordPublishedState(dateKey: string, hash: string, externalId: string): boolean {
   try {
     const cacheDir = path.join(__dirname, ".state");
     if (!fs.existsSync(cacheDir)) {
@@ -156,8 +156,10 @@ function recordPublishedState(dateKey: string, hash: string, externalId: string)
       cacheFile,
       JSON.stringify({ dateKey, hash, externalId, publishedToday: true, timestamp: new Date().toISOString() }, null, 2)
     );
+    return true;
   } catch (err: any) {
     logStructured("WARN", "idempotency", `Failed to record published state: ${err.message}`);
+    return false;
   }
 }
 
@@ -521,8 +523,9 @@ async function main() {
   if (linkedInConfirmed) {
     writeGitHubOutput("published", "true");
     writeGitHubOutput("linkedin_url", publishResult.url);
-    writeGitHubOutput("receipt_path", `scratch/.state/published_${idempotency.dateKey}.json`);
-    recordPublishedState(idempotency.dateKey, idempotency.hash, publishResult.externalId);
+    if (recordPublishedState(idempotency.dateKey, idempotency.hash, publishResult.externalId)) {
+      writeGitHubOutput("receipt_path", `scratch/.state/published_${idempotency.dateKey}.json`);
+    }
   }
 
   // Stage 4.1: Record Published Post into Permanent Post History
@@ -744,11 +747,18 @@ ${mediumPublishResult ? `- **Medium Article URL**: [View Medium Article](${mediu
 
 main().catch(async (err) => {
   const safeErrMsg = redactSecrets(err?.message || "Unknown error");
-  logStructured("ERROR", "fatal", `Pipeline failed with error: ${safeErrMsg}`, { stack: redactSecrets(err?.stack || ""), failureCode: err?.code === "REDIS_UNAVAILABLE" ? "REDIS_UNAVAILABLE" : err?.code === "RESERVATION_STORAGE_UNAVAILABLE" ? "RESERVATION_STORAGE_UNAVAILABLE" : err?.code === "LEASE_OWNERSHIP_LOST" ? "LEASE_OWNERSHIP_LOST" : "UNCLASSIFIED", publishAttempted: publishStarted });
+  // Errors guaranteed to happen before any external HTTP submission.
+  const isDefinitelyPreSubmit =
+    err?.code === "REDIS_UNAVAILABLE" ||
+    err?.code === "RESERVATION_STORAGE_UNAVAILABLE" ||
+    err?.code === "MISSING_CREDENTIALS" ||
+    err?.name === "MissingAccessTokenError";
+  const effectivePublishAttempted = publishStarted && !isDefinitelyPreSubmit;
+  logStructured("ERROR", "fatal", `Pipeline failed with error: ${safeErrMsg}`, { stack: redactSecrets(err?.stack || ""), failureCode: err?.code === "REDIS_UNAVAILABLE" ? "REDIS_UNAVAILABLE" : err?.code === "RESERVATION_STORAGE_UNAVAILABLE" ? "RESERVATION_STORAGE_UNAVAILABLE" : err?.code === "LEASE_OWNERSHIP_LOST" ? "LEASE_OWNERSHIP_LOST" : "UNCLASSIFIED", publishAttempted: effectivePublishAttempted });
   console.error("\n❌ Pipeline failed with error:", safeErrMsg);
   writeGitHubOutput("status", "failure");
   writeGitHubOutput("published", String(linkedInConfirmed));
-  if (publishStarted) {
+  if (effectivePublishAttempted) {
     writeGitHubOutput("publish_attempted", "true");
     writeGitHubStepSummary(linkedInConfirmed
       ? "LinkedIn already published. Recover post history; do not publish again."

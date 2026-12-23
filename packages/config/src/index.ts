@@ -11,6 +11,7 @@ export const ConfigSchema = z.object({
   
   // AI Keys
   OPENROUTER_API_KEY: z.string().optional(),
+  GEMINI_API_KEY: z.string().optional(),
   NVIDIA_NIM_API_KEY: z.string().optional(),
   OLLAMA_BASE_URL: z.string().optional().default("http://localhost:11434"),
   
@@ -47,10 +48,11 @@ export function loadConfig(forceReload = false): Config {
   // Preflight validation for required AI Provider keys (ensure at least one is present)
   const config = result.data;
   const hasOpenRouter = config.OPENROUTER_API_KEY && !config.OPENROUTER_API_KEY.includes("placeholder");
+  const hasGemini = config.GEMINI_API_KEY && !config.GEMINI_API_KEY.includes("placeholder");
   const hasNvidia = config.NVIDIA_NIM_API_KEY && !config.NVIDIA_NIM_API_KEY.includes("placeholder");
   
-  if (config.NODE_ENV === "production" && !hasOpenRouter && !hasNvidia) {
-    throw new Error("[Config Validation Error] In production mode, either OPENROUTER_API_KEY or NVIDIA_NIM_API_KEY must be configured.");
+  if (config.NODE_ENV === "production" && !hasOpenRouter && !hasGemini && !hasNvidia) {
+    throw new Error("[Config Validation Error] In production mode, at least one of OPENROUTER_API_KEY, GEMINI_API_KEY, or NVIDIA_NIM_API_KEY must be configured.");
   }
 
   cachedConfig = config;
